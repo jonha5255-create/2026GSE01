@@ -61,14 +61,15 @@ CityChunk GenerateCityChunk(int64_t x, int64_t y, uint32_t seed)
     result.roads.push_back({0, result.roadY - horizontalWidth / 2, 640, horizontalWidth, true});
     bool town = x == 0 && y == 0;
     float end = town ? 510.f : 595.f;
-    float splitX = 300.f + float((result.seed >> 4) % 71);
-    float splitY = 285.f + float((result.seed >> 12) % 111);
-    float alley = 24.f + float((result.seed >> 20) % 3) * 4;
+    float splitX = result.village ? 320.f : 300.f + float((result.seed >> 4) % 71);
+    float splitY = result.village ? 320.f : 285.f + float((result.seed >> 12) % 111);
+    float alley = result.village ? 24.f : 24.f + float((result.seed >> 20) % 3) * 4;
+    float streetEnd = town ? 550.f : result.village ? 500.f : end + 12.f;
     result.roads.push_back(
-        {splitX - alley / 2, result.roadY, alley, end + 12 - result.roadY, false});
+        {splitX - alley / 2, result.roadY, alley, streetEnd - result.roadY, false});
     // Alternate a full cross street and a T-junction with a shorter service street.
-    float start = result.seed % 2 ? splitX : result.roadX;
-    result.roads.push_back({start, splitY - alley / 2, end + 12 - start, alley, false});
+    float start = !result.village && result.seed % 2 ? splitX : result.roadX;
+    result.roads.push_back({start, splitY - alley / 2, streetEnd - start, alley, false});
     if (town)
     {
         // Keep the story locations and the town's hunting circuit accessible.
@@ -139,6 +140,13 @@ CityChunk GenerateCityChunk(int64_t x, int64_t y, uint32_t seed)
             result.plots.push_back(
                 {180.f + (i % 2) * 230.f, 200.f + (i / 2) * 230.f, 78, 68, slot});
             result.heights.push_back(42.f + float(Hash(result.seed + i) % 18));
+            result.styles.push_back(0);
+        }
+        // Small buildings along the side street do not consume residential slots.
+        for (int row = 0; row < 2; ++row)
+        {
+            result.plots.push_back({354.f, 200.f + row * 230.f, 44.f, 54.f});
+            result.heights.push_back(32.f + float(Hash(result.seed + 4 + row) % 12));
             result.styles.push_back(0);
         }
         auto wall = [&](float px, float py, float w, float d)
