@@ -904,9 +904,6 @@ void LivingWorld::UpdateNpc(NpcActor& npc, float dt, GameplayContext& context)
     auto origin = parent ? parent->Position() : FarmPoint{};
     bool playerAlive = context.state != RunState::Lost && context.player.enabled;
     bool attacksPlayer = npc.playerHostile || (npc.job == NpcJob::Guard && notoriety > 0)
-                         || (npc.action == NpcAction::Raid && gold > 0
-                             && Length(Minus(context.player.Position(), origin)) > 130
-                             && Length(Minus(npc.Position(), context.player.Position())) < 170)
                          || (npc.job == NpcJob::Wraith
                              && Length(Minus(npc.Position(), context.player.Position()))
                                     < (npc.fieldBoss ? 190.f : 115.f));
@@ -952,6 +949,34 @@ void LivingWorld::UpdateNpc(NpcActor& npc, float dt, GameplayContext& context)
             return;
         }
     }
+    auto stealGold = [&](int& purse, const std::string& victimName, FarmPoint position)
+    {
+        int stolen = (purse + 1) / 2;
+        purse -= stolen;
+        npc.gold += stolen;
+        npc.offender = true;
+        npc.cooldown = 8.f;
+        npc.target = NoActor;
+        npc.path.clear();
+        ++raids;
+        std::string amount = std::to_string(stolen) + "전";
+        Note(npc.Name() + " 약탈: " + victimName + " / " + amount, "raid");
+        context.Effect(position, "-" + amount, 1.f);
+    };
+    auto playerPosition = context.player.Position();
+    float playerDistanceFromOrigin = Length(Minus(playerPosition, origin));
+    if (playerAlive && npc.action == NpcAction::Raid && npc.cooldown <= 0 && gold > 0
+        && npc.health > npc.maximumHealth * .3f && playerDistanceFromOrigin > 130
+        && playerDistanceFromOrigin < 650 && Length(Minus(npc.Position(), playerPosition)) < 170)
+    {
+        MoveTo(npc, Minus(playerPosition, origin), dt, context);
+        if (Length(Minus(npc.Position(), playerPosition)) < 37
+            && Navigation::Sight(npc.Position(), playerPosition, context.walkable))
+        {
+            stealGold(gold, "윤서진", playerPosition);
+        }
+        return;
+    }
     if (npc.job == NpcJob::Wraith)
     {
         npc.action = NpcAction::Patrol;
@@ -988,14 +1013,22 @@ void LivingWorld::UpdateNpc(NpcActor& npc, float dt, GameplayContext& context)
     }
     if (auto* target = context.scene.Get<NpcActor>(npc.target))
     {
-        if (Alive(*target))
+        bool stealing = npc.action == NpcAction::Raid && npc.target != npc.aggressor;
+        if (Alive(*target) && (!stealing || (npc.cooldown <= 0 && target->gold > 0)))
         {
             MoveTo(npc, Minus(target->Position(), origin), dt, context);
             if (npc.cooldown <= 0 && Length(Minus(npc.Position(), target->Position())) < 40
                 && Navigation::Sight(npc.Position(), target->Position(), context.walkable))
             {
-                Damage(*target, npc.job == NpcJob::Guard ? 22.f : 14.f + npc.growth, &npc, context);
-                npc.cooldown = .9f;
+                if (stealing)
+                {
+                    stealGold(target->gold, target->Name(), target->Position());
+                }
+                else
+                {
+                    Damage(*target, npc.job == NpcJob::Guard ? 22.f : 14.f + npc.growth, &npc, context);
+                    npc.cooldown = .9f;
+                }
             }
             return;
         }
