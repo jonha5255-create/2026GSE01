@@ -190,7 +190,8 @@ namespace Art
                             float yaw,
                             float opacity,
                             bool sharedDepth,
-                            bool additive)
+                            bool additive,
+                            const PrototypeRenderer::ModelFootprint& footprint)
     {
         std::vector<std::array<float, 16>> palette{Matrix{}.v};
         for (size_t i = 0; i < source.model->nodes.size(); ++i)
@@ -218,7 +219,8 @@ namespace Art
         std::string key = "gpu-yokai-node-v1:" + file;
         const auto& geometry = Geometry(source, {}, key, true, true);
         r.ModelMesh(
-            key, geometry, palette, p, scale, yaw, {1, 1, 1}, {}, opacity, sharedDepth, additive, true);
+            key, geometry, palette, p, scale, yaw, {1, 1, 1}, {}, opacity, sharedDepth, additive,
+            true, footprint);
     }
 
     void WorldArt::AttachWeapon(PrototypeRenderer& r,

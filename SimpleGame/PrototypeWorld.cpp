@@ -5,6 +5,7 @@
 #include "WorldArt.h"
 #include <algorithm>
 #include <chrono>
+#include <fstream>
 #include <cmath>
 #include <limits>
 #include <sstream>
@@ -585,12 +586,12 @@ void PrototypeWorld::LeaveBossRoom(bool defeated)
 
 int PrototypeWorld::ProgressCheckpoint() const
 {
-    if (!level_.society.enabled)
+    int levels = 0;
+    for (const auto& growth : level_.Player().yokaiGrowth)
     {
-        return int(level_.state);
+        levels = levels * 11 + growth.level;
     }
-    int quest = level_.society.QuestStep() * 8 + int(level_.society.bossRelics);
-    return quest * 3 + (overworld_ ? (level_.society.arenaCleared ? 2 : 1) : 0);
+    return levels;
 }
 
 void PrototypeWorld::Key(unsigned char key, bool down)
@@ -663,10 +664,6 @@ void PrototypeWorld::Key(unsigned char key, bool down)
             {
                 const bool cleared = level_.society.arenaCleared;
                 if (level_.state == RunState::Lost)
-                {
-                    return;
-                }
-                if (level_.society.UseArenaDevice(arenaPosition_, context))
                 {
                     return;
                 }
@@ -2064,82 +2061,101 @@ void PrototypeWorld::DrawBossRoom(PrototypeRenderer& r)
     r.Ellipse(door, 19 * zoom_, 7 * zoom_, Color(117, 222, 213, .65f));
     r.Text(door.x - 17 * zoom_, door.y + 9 * zoom_, "E 출구",
            Color(142, 233, 223), .56f * zoom_);
-    const auto& attack = level_.society.arenaAttack;
-    const auto danger = attack.pattern == ArenaPattern::Poison
-                            ? Color(151, 234, 74, attack.lingering ? .55f : .32f)
-                            : Color(245, 77, 55, .36f);
-    if (attack.pattern == ArenaPattern::Charge)
+    auto drawFootprint = [&](const ArenaAttack& attack, bool released)
     {
-        const auto direction = attack.direction;
-        FarmPoint width{-direction.y * attack.radius, direction.x * attack.radius};
-        FarmPoint end{attack.origin.x + direction.x * attack.reach,
-                      attack.origin.y + direction.y * attack.reach};
-        r.Quad(project(attack.origin.x + width.x, attack.origin.y + width.y),
-               project(end.x + width.x, end.y + width.y),
-               project(end.x - width.x, end.y - width.y),
-               project(attack.origin.x - width.x, attack.origin.y - width.y), danger);
-    }
-    else if (attack.pattern == ArenaPattern::Cross)
-    {
-        auto strip = [&](float halfWidth, float halfHeight)
+        auto danger = attack.pattern == ArenaPattern::Poison
+                                ? Color(151, 234, 74, attack.lingering ? .55f : .32f)
+                                : Color(245, 77, 55, .36f);
+        if (released)
         {
-            float x = attack.origin.x, y = attack.origin.y;
-            r.Quad(project(x - halfWidth, y - halfHeight), project(x + halfWidth, y - halfHeight),
-                   project(x + halfWidth, y + halfHeight), project(x - halfWidth, y + halfHeight),
-                   danger);
-        };
-        strip(attack.reach, attack.radius);
-        strip(attack.radius, attack.reach);
-    }
-    else if (attack.pattern == ArenaPattern::Fan)
-    {
-        float heading = std::atan2(attack.direction.y, attack.direction.x);
-        auto edge = [&](int i)
-        {
-            float angle = heading + (i / 16.f * 2 - 1) * attack.radius;
-            return project(attack.origin.x + std::cos(angle) * attack.reach,
-                           attack.origin.y + std::sin(angle) * attack.reach);
-        };
-        for (int i = 0; i < 16; ++i)
-        {
-            r.Triangle(project(attack.origin.x, attack.origin.y), edge(i), edge(i + 1), danger);
+            danger = Emissive(danger, 2.2f);
+            danger.a = std::max(0.f, .60f * (1.f - level_.society.arenaReleaseAge / .4f));
         }
-    }
-    else if (attack.pattern == ArenaPattern::Circle || attack.pattern == ArenaPattern::Poison
-             || attack.pattern == ArenaPattern::Pounce || attack.pattern == ArenaPattern::Ring
-             || attack.pattern == ArenaPattern::BloodSeal)
-    {
-        auto rim = [&](float angle, float radius)
+        if (attack.pattern == ArenaPattern::Charge)
         {
-            return project(attack.origin.x + std::cos(angle) * radius,
-                           attack.origin.y + std::sin(angle) * radius);
-        };
-        for (int i = 0; i < 48; ++i)
+            const auto direction = attack.direction;
+            FarmPoint width{-direction.y * attack.radius, direction.x * attack.radius};
+            FarmPoint end{attack.origin.x + direction.x * attack.reach,
+                          attack.origin.y + direction.y * attack.reach};
+            r.Quad(project(attack.origin.x + width.x, attack.origin.y + width.y),
+                   project(end.x + width.x, end.y + width.y),
+                   project(end.x - width.x, end.y - width.y),
+                   project(attack.origin.x - width.x, attack.origin.y - width.y), danger);
+        }
+        else if (attack.pattern == ArenaPattern::Cross)
         {
-            float a = i * Pi / 24, b = (i + 1) * Pi / 24;
-            if (attack.pattern == ArenaPattern::Ring)
+            auto strip = [&](float halfWidth, float halfHeight)
             {
-                r.Quad(rim(a, attack.radius), rim(a, attack.reach), rim(b, attack.reach),
-                       rim(b, attack.radius), danger);
+                float x = attack.origin.x, y = attack.origin.y;
+                r.Quad(project(x - halfWidth, y - halfHeight), project(x + halfWidth, y - halfHeight),
+                       project(x + halfWidth, y + halfHeight), project(x - halfWidth, y + halfHeight),
+                       danger);
+            };
+            strip(attack.reach, attack.radius);
+            strip(attack.radius, attack.reach);
+        }
+        else if (attack.pattern == ArenaPattern::Fan)
+        {
+            float heading = std::atan2(attack.direction.y, attack.direction.x);
+            auto edge = [&](int i)
+            {
+                float angle = heading + (i / 16.f * 2 - 1) * attack.radius;
+                return project(attack.origin.x + std::cos(angle) * attack.reach,
+                               attack.origin.y + std::sin(angle) * attack.reach);
+            };
+            for (int i = 0; i < 16; ++i)
+            {
+                r.Triangle(project(attack.origin.x, attack.origin.y), edge(i), edge(i + 1), danger);
             }
-            else if (attack.pattern == ArenaPattern::BloodSeal)
+        }
+        else if (attack.pattern == ArenaPattern::Circle || attack.pattern == ArenaPattern::Poison
+                 || attack.pattern == ArenaPattern::Pounce || attack.pattern == ArenaPattern::Ring
+                 || attack.pattern == ArenaPattern::BloodSeal || attack.pattern == ArenaPattern::Core)
+        {
+            auto rim = [&](float angle, float radius)
             {
-                auto edge = [](float angle)
+                return project(attack.origin.x + std::cos(angle) * radius,
+                               attack.origin.y + std::sin(angle) * radius);
+            };
+            for (int i = 0; i < 48; ++i)
+            {
+                float a = i * Pi / 24, b = (i + 1) * Pi / 24;
+                if (attack.pattern == ArenaPattern::Ring)
                 {
-                    return ArenaHalf / std::max(std::abs(std::cos(angle)), std::abs(std::sin(angle)));
-                };
-                r.Quad(rim(a, attack.radius), rim(a, edge(a)), rim(b, edge(b)),
-                       rim(b, attack.radius), danger);
-            }
-            else
-            {
-                r.Triangle(project(attack.origin.x, attack.origin.y), rim(a, attack.radius),
+                    r.Quad(rim(a, attack.radius), rim(a, attack.reach), rim(b, attack.reach),
                            rim(b, attack.radius), danger);
+                }
+                else if (attack.pattern == ArenaPattern::BloodSeal || attack.pattern == ArenaPattern::Core)
+                {
+                    auto edge = [&](float angle)
+                    {
+                        float x = std::cos(angle), y = std::sin(angle);
+                        float horizontal = std::abs(x) < .0001f ? 100000.f
+                            : (ArenaCenter + (x > 0 ? ArenaHalf : -ArenaHalf) - attack.origin.x) / x;
+                        float vertical = std::abs(y) < .0001f ? 100000.f
+                            : (ArenaCenter + (y > 0 ? ArenaHalf : -ArenaHalf) - attack.origin.y) / y;
+                        return std::min(horizontal, vertical);
+                    };
+                    r.Quad(rim(a, attack.radius), rim(a, edge(a)), rim(b, edge(b)),
+                           rim(b, attack.radius), danger);
+                }
+                else
+                {
+                    r.Triangle(project(attack.origin.x, attack.origin.y), rim(a, attack.radius),
+                               rim(b, attack.radius), danger);
+                }
             }
+            Ring(r, attack.origin.x - arenaPosition_.x, attack.origin.y - arenaPosition_.y,
+                 attack.radius, attack.pattern == ArenaPattern::BloodSeal || attack.pattern == ArenaPattern::Core
+                                    ? Color(107, 255, 224) : danger, 2.f);
         }
-        Ring(r, attack.origin.x - arenaPosition_.x, attack.origin.y - arenaPosition_.y,
-             attack.radius, attack.pattern == ArenaPattern::BloodSeal
-                                ? Color(107, 255, 224) : danger, 2.f);
+    };
+    const auto& attack = level_.society.arenaAttack;
+    drawFootprint(attack, false);
+    const auto& released = level_.society.arenaRelease;
+    if (released.pattern != ArenaPattern::None && level_.society.arenaReleaseAge < .4f)
+    {
+        drawFootprint(released, true);
     }
     if (art_)
     {
@@ -2153,9 +2169,10 @@ void PrototypeWorld::DrawBossRoom(PrototypeRenderer& r)
         }
     }
     const auto& trial = level_.society.arenaTrial;
-    if (trial.active && level_.state != RunState::Lost)
+    if (trial.phase > 0 && level_.state != RunState::Lost)
     {
-        if (const auto* boss = level_.Graph().Get<NpcActor>(level_.society.arenaBoss))
+        const auto* boss = level_.Graph().Get<NpcActor>(level_.society.arenaBoss);
+        if (trial.active && boss)
         {
             auto position = boss->Position();
             Ring(r, position.x, position.y, 57.f, Color(97, 203, 255, .75f), 2.5f);
@@ -2164,16 +2181,38 @@ void PrototypeWorld::DrawBossRoom(PrototypeRenderer& r)
         {
             const auto device = ArenaDevice(arenaRegion_, i);
             const bool used = (trial.used & (1u << i)) != 0;
-            const bool ready = !used && (arenaRegion_ != 0 || i == trial.UsedCount());
-            auto color = ready ? Color(100, 238, 255) : Color(121, 145, 156);
+            const bool ready = trial.active && !used
+                               && (arenaRegion_ == 1 || i == trial.UsedCount());
+            const bool purified = arenaRegion_ == 1 && trial.neutralizedPool == int(i);
+            auto color = purified ? Color(117, 255, 173)
+                         : ready ? Color(100, 238, 255) : Color(121, 145, 156);
             auto p = project(device.x, device.y);
             Ring(r, device.x - arenaPosition_.x, device.y - arenaPosition_.y, 34, color, 2.f);
             r.Glow(p, (ready ? 27 : 14) * zoom_, color);
             if (art_)
             {
-                art_->BossDevice(r, arenaRegion_, p, zoom_, used ? .35f : 1.f);
+                art_->BossDevice(r, arenaRegion_, i, p, zoom_, used ? .72f : 1.f,
+                                 trial.mechanismAge[i]);
+                auto offset = art_->BossDeviceEffect(arenaRegion_, i, zoom_);
+                Point focus{p.x + offset.x, p.y + offset.y};
+                if (ready || purified)
+                {
+                    float pulse = .65f + .2f * std::sin(time_ * 5.f);
+                    auto glow = color;
+                    glow.a = pulse;
+                    r.Glow(focus, 18.f * zoom_, glow);
+                }
+                if (trial.mechanismAge[i] >= 0 && trial.mechanismAge[i] < .65f)
+                {
+                    float progress = trial.mechanismAge[i] / .65f;
+                    r.Ellipse(focus, (12 + progress * 24) * zoom_,
+                              (6 + progress * 10) * zoom_,
+                              Color(126, 246, 226, (1 - progress) * .8f));
+                }
             }
-            std::string label = used ? "완료" : ready && arenaRegion_ == 2 ? "[E] " : "";
+            std::string label = used ? "완료"
+                                : purified ? "정화수 / 도약 유도 "
+                                : arenaRegion_ == 2 && ready ? "안전 원 " : "";
             if (!used)
             {
                 label += ArenaDeviceName(arenaRegion_);
@@ -2183,11 +2222,7 @@ void PrototypeWorld::DrawBossRoom(PrototypeRenderer& r)
                 }
             }
             r.Text(p.x - 20 * zoom_, p.y - 22 * zoom_, label, color, .64f * zoom_);
-            if (arenaRegion_ == 1 && trial.holdingDevice == int(i))
-            {
-                r.Rect(p.x - 20 * zoom_, p.y - 4 * zoom_, 40 * trial.hold * zoom_,
-                       4 * zoom_, color);
-            }
+
         }
     }
 }
@@ -2237,17 +2272,14 @@ void PrototypeWorld::BossRoomHud(PrototypeRenderer& r)
     else if (sim.arenaTrial.active)
     {
         const auto& trial = sim.arenaTrial;
-        std::string label = trial.phase == 1 ? "체력 50% / 보호막" : "발악 15% / 보호막";
-        label += "   " + std::string(ArenaDeviceName(arenaRegion_)) + " "
+        const char* titles[] = {"흉갑 파괴", "독샘 역류", "핵 과열"};
+        std::string label = trial.phase == 1 ? "체력 50% / " : "발악 15% / ";
+        label += std::string(titles[arenaRegion_]) + " "
                  + std::to_string(trial.UsedCount()) + "/"
-                 + std::to_string(trial.DeviceCount()) + " 해제";
-        std::string hint = arenaRegion_ == 0 ? "밝은 봉인석 뒤에서 돌진을 유도하고 옆으로 회피"
-                           : arenaRegion_ == 1 ? "오염되지 않은 배수판 위에서 1초 버티기"
-                                               : "첫 장치부터 제한 시간 안에 E로 연속 해제";
-        if (arenaRegion_ == 2 && trial.used != 0)
-        {
-            label += "   연결 " + std::to_string(int(std::ceil(trial.linkTime))) + "초";
-        }
+                 + std::to_string(trial.DeviceCount());
+        std::string hint = arenaRegion_ == 0 ? "봉인석 뒤에서 돌진 유도 → 옆으로 회피"
+                           : arenaRegion_ == 1 ? "배수구에 독 유도 → 생성된 정화수에 도약 유도"
+                                               : "빛나는 기둥의 원으로 이동 → 폭주 순간 피뢰";
         r.Text(24, h - 76, label, gold, .8f);
         if (attack.pattern != ArenaPattern::None)
         {
@@ -2808,27 +2840,25 @@ bool PrototypeWorld::SelfTest()
         journey.SaveGame(saveTest);
         auto restored = LoadGame(saveTest, true);
         const auto& restoredHero = restored->level_.Player();
-        const auto& restoredStory = restored->level_.society;
-        auto* restoredGuard = restored->level_.Graph().Get<NpcActor>(restoredStory.guardian);
-        ok &= require(restored->seed_ == journey.seed_ && restoredHero.level == 4
-                          && restoredHero.experience == 23 && restoredHero.yokaiGrowth[2].level == 6
+        ok &= require(restoredHero.level == 1 && restoredHero.experience == 0
+                          && restoredHero.yokaiGrowth[2].level == 6
                           && restoredHero.yokaiGrowth[2].experience == 30
-                          && restored->player_.cx == journey.player_.cx
-                          && restored->player_.x == journey.player_.x
-                          && restoredStory.gold == expedition.gold
-                          && restoredStory.QuestStep() == 11 && restoredGuard
-                          && restoredGuard->storyGuardian && Length(restoredGuard->Position()) < 72,
-                      "save reload restores levels, position and the open guardian encounter");
-        restored->level_.state = RunState::Lost;
-        restored->level_.Player().health = 0;
-        restored->SaveGame(saveTest);
-        restored = LoadGame(saveTest, true);
-        ok &= require(restored->player_.cx == 0 && restored->player_.x == Location{}.x
-                          && restored->level_.state == RunState::Farming
-                          && restored->level_.Player().health == restored->level_.MaximumHealth()
-                          && restored->level_.Player().level == 4
-                          && restored->level_.society.QuestStep() == 11,
-                      "reloading after defeat keeps progress and starts at a safe position");
+                          && restored->player_.cx == 0 && restored->player_.x == Location{}.x
+                          && restored->level_.society.QuestStep() == 1
+                          && restored->level_.society.guardian == NoActor,
+                      "relaunch retains companion growth and starts a fresh campaign");
+        // A legacy save must not restore its player stats, quest or location.
+        {
+            std::ofstream legacy(saveTest, std::ios::trunc);
+            legacy << R"({"version":1,"player":{"growth":[{"level":3,"experience":9},{"level":4,"experience":12},{"level":6,"experience":30}],"level":9},"campaign":{"story":{"caseClosed":true}}})";
+        }
+        restored = LoadGame(saveTest, true, 2027);
+        ok &= require(restored->Seed() == 2027 && restored->level_.Player().level == 1
+                          && restored->level_.Player().yokaiGrowth[0].level == 3
+                          && restored->level_.Player().yokaiGrowth[1].experience == 12
+                          && restored->level_.society.QuestStep() == 1,
+                      "legacy saves migrate only companion growth into the new world");
+
     }
     catch (const std::exception& error)
     {
@@ -2880,16 +2910,34 @@ bool PrototypeWorld::SelfTest()
             journey.Move(delta.x, delta.y);
             if (region == 2)
             {
-                if (!room.UseArenaDevice(journey.arenaPosition_, context))
+                room.arenaAttack = {};
+                boss.cooldown = 0;
+                room.UpdateNpc(boss, .01f, context);
+                if (room.arenaAttack.pattern != ArenaPattern::Core)
                 {
                     return false;
                 }
+                room.UpdateNpc(boss, 4.f, context);
             }
             else if (region == 1)
             {
-                boss.cooldown = 10.f;
-                room.UpdateNpc(boss, .5f, context);
-                room.UpdateNpc(boss, .5f, context);
+                room.arenaAttack = {};
+                boss.cooldown = 0;
+                room.UpdateNpc(boss, .01f, context);
+                room.UpdateNpc(boss, 2.f, context);
+                if (room.arenaTrial.neutralizedPool != int(i))
+                {
+                    return false;
+                }
+                boss.cooldown = 0;
+                room.UpdateNpc(boss, .01f, context);
+                if (room.arenaAttack.pattern != ArenaPattern::Pounce)
+                {
+                    return false;
+                }
+                // Evade after the leap target is captured.
+                journey.Move(0, 85);
+                room.UpdateNpc(boss, 2.f, context);
             }
             else
             {
@@ -2977,8 +3025,10 @@ bool PrototypeWorld::SelfTest()
                 patternsWork &= std::abs(boss->health - floor) < .01f;
                 if (region == 2)
                 {
-                    room.UseArenaDevice(ArenaDevice(region, 0), roomContext);
-                    room.UpdateNpc(*boss, 6.f, roomContext);
+                    boss->cooldown = 0;
+                    room.UpdateNpc(*boss, .01f, roomContext);
+                    journey.Move(0, 150);
+                    room.UpdateNpc(*boss, 4.f, roomContext);
                     patternsWork &= room.arenaTrial.used == 0 && room.arenaTrial.active;
                     room.arenaAttack = {};
                 }
@@ -2992,9 +3042,11 @@ bool PrototypeWorld::SelfTest()
                 {
                     journey.SaveGame(saveTest);
                     auto loaded = LoadGame(saveTest, true);
-                    roomSave = !loaded->overworld_ && loaded->player_.cx == arena.cx
-                               && loaded->player_.y == ArenaGate + 12
-                               && (loaded->level_.society.bossRelics & 1) != 0;
+                    roomSave = !loaded->overworld_ && loaded->player_.cx == 0
+                               && loaded->level_.society.bossRelics == 0
+                               && loaded->level_.society.QuestStep() == 1
+                               && loaded->level_.Player().yokaiGrowth[2].level
+                                      == journey.level_.Player().yokaiGrowth[2].level;
                 }
                 catch (const std::exception& error)
                 {
@@ -3009,7 +3061,7 @@ bool PrototypeWorld::SelfTest()
     }
     ok &= require(arenasOpened, "boss rooms isolate the scene and E returns to the same entrance");
     ok &= require(patternsWork, "boss trials block overkill at 50 and 15 percent until map devices are solved");
-    ok &= require(roomRecovery && roomSave, "boss room defeat and save resume at the entrance");
+    ok &= require(roomRecovery && roomSave, "boss defeat allows retry and relaunch starts fresh with companion growth");
     auto* finalStation = journey.level_.Graph().Get<TownSiteActor>(
         expedition.QuestTarget(journey.level_.Graph()));
     ok &= require(relicsAdvanced && expedition.QuestStep() == 16 && finalStation

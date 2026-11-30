@@ -871,9 +871,8 @@ int main(int argc, char** argv)
             {
                 if (std::filesystem::exists(savePath))
                 {
-                    world = PrototypeWorld::LoadGame(savePath, !legacy);
-                    seed = world->Seed();
-                    std::cout << "[SAVE] Previous progress loaded.\n";
+                    world = PrototypeWorld::LoadGame(savePath, !legacy, seed);
+                    std::cout << "[SAVE] Companion growth loaded; starting a new campaign.\n";
                 }
             }
             catch (const std::exception& error)
@@ -1005,6 +1004,8 @@ int main(int argc, char** argv)
         }
         bool ok = renderer.VerifyMeshCache();
         ok = Art::WorldArt::Shared()->VerifyBuildingPlacement() && ok;
+        ok = Art::WorldArt::Shared()->VerifyBossBuildings(renderer) && ok;
+        ok = Art::WorldArt::Shared()->VerifyBossFootprints(renderer) && ok;
         ok = VerifyPostEffects() && ok;
         ok = Snapshot(L"prototype-companion.bmp") && ok;
         ok = Snapshot(L"living-world-town.bmp") && ok;

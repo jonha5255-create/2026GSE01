@@ -2,6 +2,7 @@
 #include "WorldArt.h"
 #include "RenderDiagnostics.h"
 #include "FrameProfiler.h"
+#include "WorldTypes.h"
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -27,6 +28,43 @@ namespace Art
 
     WorldArt::WorldArt() : library_(AssetLibrary::Discover())
     {
+        auto gimmickPath = library_.Resolve("data/boss_gimmick_buildings.json");
+        if (std::filesystem::exists(gimmickPath))
+        {
+            std::ifstream gimmickStream(gimmickPath);
+            const auto catalog = nlohmann::json::parse(gimmickStream);
+            if (catalog.at("version") != 1 || catalog.at("assets").size() != 9)
+            {
+                throw std::runtime_error("Invalid boss gimmick building catalog");
+            }
+            for (const auto& asset : catalog.at("assets"))
+            {
+                int index = asset.at("index"), region = asset.at("boss_index");
+                if (index < 0 || index >= 9 || region != index / 3)
+                {
+                    throw std::runtime_error("Invalid boss gimmick building index");
+                }
+                auto& building = gimmickBuildings_.at(region).at(index % 3);
+                if (!building.file.empty())
+                {
+                    throw std::runtime_error("Duplicate boss gimmick building");
+                }
+                building.file = asset.at("file");
+                building.clip = asset.at("clip");
+                auto point = [&](const char* key)
+                {
+                    const auto& values = asset.at(key);
+                    return YokaiAssets::BlenderToGlb({values.at(0), values.at(1), values.at(2)});
+                };
+                building.interaction = point("interaction_blender");
+                building.effect = point("effect_origin_blender");
+                const auto& source = File(building.file);
+                if (!source.model->FindClip(building.clip) || source.model->nodes.size() + 1 > 56)
+                {
+                    throw std::runtime_error("Invalid boss gimmick building animation");
+                }
+            }
+        }
         for (const auto& item : library_.Entries())
         {
             files_[item.slot][item.index] = item.file;
@@ -450,11 +488,6 @@ namespace Art
         default: return;
         }
         const bool released = releaseAge >= 0 || attack.lingering;
-        if (!released && (attack.pattern == ArenaPattern::Fan || attack.pattern == ArenaPattern::Ring))
-        {
-            // The authored effects for these attacks have a different footprint.
-            return;
-        }
         auto effect = bossEffects_.find(id);
         if (effect == bossEffects_.end())
         {
@@ -483,25 +516,56 @@ namespace Art
         float length = data.reach > 0 ? attack.reach / data.reach : width;
         if (attack.pattern == ArenaPattern::Fan)
         {
-            width = 1.f;
+            width = attack.reach * std::sin(attack.radius) / data.radius;
         }
         if (attack.pattern == ArenaPattern::Ring)
         {
-            width = length = 1.f;
+            width = length = attack.reach / data.radius;
         }
+        if (attack.pattern == ArenaPattern::BloodSeal || attack.pattern == ArenaPattern::Core)
+        {
+            // Source art was authored for a smaller arena. Cover the room then clip its safe zone.
+            width = length = (ArenaHalf * 2.f) / (19.f * bossFxScale_);
+        }
+        if (attack.pattern != ArenaPattern::Charge && attack.pattern != ArenaPattern::Fan)
+        {
+            yaw = 0;
+        }
+        PrototypeRenderer::ModelFootprint footprint;
+        footprint.shape = attack.FootprintShape();
+        footprint.units = bossFxScale_;
+        footprint.parameters = {attack.radius, attack.reach, attack.direction.x, attack.direction.y};
+        footprint.bounds = {ArenaCenter - ArenaHalf - attack.origin.x,
+                            ArenaCenter - ArenaHalf - attack.origin.y,
+                            ArenaCenter + ArenaHalf - attack.origin.x,
+                            ArenaCenter + ArenaHalf - attack.origin.y};
         auto stretch = Matrix::TRS({}, {0, 0, 0, 1}, {width, 1.f, length});
         const int directions = attack.pattern == ArenaPattern::Cross ? 4 : 1;
         for (int i = 0; i < directions; ++i)
         {
             float rotation = directions == 4 ? i * Pi / 2 : yaw;
             NodeDraw(r, source, data.file, pose, stretch, nullptr, 0, p,
-                     zoom * bossFxScale_, rotation, released ? 1.f : .58f, false, true);
+                     zoom * bossFxScale_, rotation, released ? 1.f : .58f, false, true, footprint);
             ++FrameProfiler::Get().Counters().vfxDraws;
         }
     }
 
-    void WorldArt::BossDevice(PrototypeRenderer& r, int region, Point p, float zoom, float opacity)
+    void WorldArt::BossDevice(PrototypeRenderer& r, int region, unsigned index, Point p,
+                              float zoom, float opacity, float age)
     {
+        const auto& building = gimmickBuildings_.at(region).at(index);
+        if (!building.file.empty())
+        {
+            auto& source = File(building.file);
+            Pose pose;
+            pose.Sample(*source.model, building.clip, std::max(0.f, age), false);
+            auto offset = Matrix::TRS({-building.interaction.x, -building.interaction.y,
+                                      -building.interaction.z},
+                                     {0, 0, 0, 1}, {1, 1, 1});
+            NodeDraw(r, source, building.file, pose, offset, nullptr, 0, p,
+                     zoom * 10.f, 0, opacity);
+            return;
+        }
         const auto& file = bossDevices_[region];
         if (file.empty())
         {
@@ -509,6 +573,68 @@ namespace Art
         }
         auto& source = File(file);
         NodeDraw(r, source, file, source.bind, {}, nullptr, 0, p, zoom * bossFxScale_, 0, opacity);
+    }
+
+    Point WorldArt::BossDeviceEffect(int region, unsigned index, float zoom) const
+    {
+        const auto& building = gimmickBuildings_.at(region).at(index);
+        auto point = building.effect, origin = building.interaction;
+        float x = (point.x - origin.x) * 10.f, z = (point.z - origin.z) * 10.f;
+        return {(x - z) * .85f * zoom,
+                ((x + z) * .425f - (point.y - origin.y) * 10.f) * zoom};
+    }
+
+    bool WorldArt::VerifyBossBuildings(PrototypeRenderer& r)
+    {
+        bool ok = true;
+        const auto saved = r.Effects();
+        r.Effects().edgeBlur = r.Effects().vignette = false;
+        for (bool completed : {false, true})
+        {
+            ok = r.Begin(1280, 800) && ok;
+            r.Rect(0, 0, 1280, 800, Color(19, 26, 34));
+            auto uploads = FrameProfiler::Get().Counters().gpuModelUploads;
+            for (int region = 0; region < 3; ++region)
+            {
+                for (unsigned i = 0; i < 3; ++i)
+                {
+                    const auto& building = gimmickBuildings_[region][i];
+                    if (building.file.empty())
+                    {
+                        ok = false;
+                        continue;
+                    }
+                    auto& source = File(building.file);
+                    auto* clip = source.model->FindClip(building.clip);
+                    Pose begin, end;
+                    begin.Sample(*source.model, building.clip, 0, false);
+                    end.Sample(*source.model, building.clip, clip->duration, false);
+                    bool changed = false;
+                    for (size_t node = 0; node < begin.world.size(); ++node)
+                    {
+                        changed |= begin.world[node].v != end.world[node].v;
+                    }
+                    ok = changed && ok;
+                    BossDevice(r, region, i, {215 + i * 420.f, 220 + region * 260.f},
+                               2.f, 1.f, completed ? clip->duration : -1.f);
+                }
+            }
+            if (completed)
+            {
+                ok = FrameProfiler::Get().Counters().gpuModelUploads == uploads && ok;
+            }
+            r.CompositeScene();
+            r.Text(20, 20, completed ? "보스 기믹 건물 / 작동 완료" : "보스 기믹 건물 / 준비",
+                   Color(224, 242, 242), .85f);
+            r.Flush();
+            ok = r.Capture(RenderDiagnostics::ExecutableDirectory()
+                           + (completed ? L"boss-buildings-complete.bmp"
+                                        : L"boss-buildings-ready.bmp")) && ok;
+        }
+        r.Effects() = saved;
+        std::cout << (ok ? "PASS " : "FAIL ")
+                  << "nine boss gimmick buildings animate and reuse their GPU meshes\n";
+        return ok;
     }
 
     void WorldArt::BossHitFx(PrototypeRenderer& r, Point p, float zoom, float age)
@@ -526,6 +652,85 @@ namespace Art
         pose.Sample(*source.model, source.model->clips.front().name, age, false);
         NodeDraw(r, source, bossHit_, pose, {}, nullptr, 0, p, zoom * bossFxScale_, 0, 1, false, true);
         ++FrameProfiler::Get().Counters().vfxDraws;
+    }
+
+    bool WorldArt::VerifyBossFootprints(PrototypeRenderer& r)
+    {
+        const auto settings = r.Effects();
+        r.Effects().enabled = false;
+        std::vector<PrototypeRenderer::ModelVertex> vertices;
+        const Vec3 corners[] = {{-190, 0, -190}, {190, 0, -190}, {190, 0, 190},
+                                {-190, 0, -190}, {190, 0, 190}, {-190, 0, 190}};
+        for (auto p : corners)
+        {
+            PrototypeRenderer::ModelVertex vertex{};
+            vertex.position[0] = p.x;
+            vertex.position[2] = p.z;
+            vertex.normal[1] = 1;
+            vertex.color[3] = vertex.weights[0] = vertex.emission[0] = 1;
+            vertices.push_back(vertex);
+        }
+        bool ok = true;
+        size_t checked = 0;
+        for (auto pattern : {ArenaPattern::Circle, ArenaPattern::Pounce, ArenaPattern::Poison,
+                             ArenaPattern::Charge, ArenaPattern::Cross, ArenaPattern::Fan,
+                             ArenaPattern::Ring, ArenaPattern::BloodSeal, ArenaPattern::Core})
+        {
+            ArenaAttack attack;
+            attack.pattern = pattern;
+            attack.radius = pattern == ArenaPattern::Fan ? .52f : 45.f;
+            attack.reach = 105.f;
+            attack.direction = {.6f, .8f};
+            PrototypeRenderer::ModelFootprint clip;
+            clip.shape = attack.FootprintShape();
+            clip.parameters = {attack.radius, attack.reach, .6f, .8f};
+            clip.bounds = {-120, -120, 120, 120};
+            ok = r.Begin(1280, 800) && ok;
+            r.Rect(0, 0, 1280, 800, Color(0, 0, 0));
+            r.ModelMesh("boss-footprint-test", vertices, {Matrix{}.v}, {640, 400},
+                        1, 0, {1, 1, 1}, {}, 1, false, false, true, clip);
+            r.CompositeScene();
+            r.Flush();
+            std::vector<unsigned char> pixels(1280 * 800 * 3);
+            glReadBuffer(GL_BACK);
+            glPixelStorei(GL_PACK_ALIGNMENT, 1);
+            glReadPixels(0, 0, 1280, 800, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+            glPixelStorei(GL_PACK_ALIGNMENT, 4);
+            for (int x = -135; x <= 135; x += 15)
+            {
+                for (int y = -135; y <= 135; y += 15)
+                {
+                    auto expected = [&](float a, float b)
+                    {
+                        return a >= -120 && a <= 120 && b >= -120 && b <= 120
+                               && attack.Hits({a, b});
+                    };
+                    bool hit = expected(float(x), float(y));
+                    bool boundary = false;
+                    for (float dx : {-3.f, 3.f})
+                    {
+                        for (float dy : {-3.f, 3.f})
+                        {
+                            boundary |= expected(x + dx, y + dy) != hit;
+                        }
+                    }
+                    if (!boundary)
+                    {
+                        int px = int(std::round(640 + (x - y) * .85f));
+                        int py = int(std::round(400 + (x + y) * .425f));
+                        bool visible = pixels[(size_t(799 - py) * 1280 + px) * 3] > 100;
+                        ok = visible == hit && ok;
+                        ++checked;
+                    }
+                }
+            }
+        }
+        r.Effects() = settings;
+        ok = checked > 1000 && glGetError() == GL_NO_ERROR && ok;
+        std::cout << (ok ? "PASS " : "FAIL ")
+                  << "boss VFX footprint pixels match collision shapes and room bounds ("
+                  << checked << " samples)\n";
+        return ok;
     }
 
     Point WorldArt::BossScreenBounds(int region)

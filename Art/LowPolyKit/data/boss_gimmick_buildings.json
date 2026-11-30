@@ -1,0 +1,240 @@
+{
+  "version": 1,
+  "units": "meters",
+  "assets": [
+    {
+      "index": 0,
+      "boss_index": 0,
+      "id": "SealShrine",
+      "name": "봉인 사당",
+      "file": "boss_arenas/buildings/SM_BG_00_SealShrine.glb",
+      "nodes": [
+        "SM_BG_00_SealShrine_Structure",
+        "SM_BG_00_SealShrine_Trim",
+        "SM_BG_00_SealShrine_Energy",
+        "SM_BG_00_SealShrine_Mechanism"
+      ],
+      "clip": "ACT_SM_BG_00_SealShrine_Mechanism_Deactivate",
+      "interaction_blender": [
+        0,
+        -2.7,
+        0
+      ],
+      "effect_origin_blender": [
+        0,
+        -0.12,
+        1.6
+      ],
+      "origin": "ground center",
+      "front_blender": "-Y"
+    },
+    {
+      "index": 1,
+      "boss_index": 0,
+      "id": "SealGate",
+      "name": "봉인 차단문",
+      "file": "boss_arenas/buildings/SM_BG_01_SealGate.glb",
+      "nodes": [
+        "SM_BG_01_SealGate_Structure",
+        "SM_BG_01_SealGate_Trim",
+        "SM_BG_01_SealGate_Energy",
+        "SM_BG_01_SealGate_Mechanism"
+      ],
+      "clip": "ACT_SM_BG_01_SealGate_Mechanism_Deactivate",
+      "interaction_blender": [
+        0,
+        -1.85,
+        0
+      ],
+      "effect_origin_blender": [
+        0,
+        0,
+        2.05
+      ],
+      "origin": "ground center",
+      "front_blender": "-Y"
+    },
+    {
+      "index": 2,
+      "boss_index": 0,
+      "id": "SealRelay",
+      "name": "봉인 중계탑",
+      "file": "boss_arenas/buildings/SM_BG_02_SealRelay.glb",
+      "nodes": [
+        "SM_BG_02_SealRelay_Structure",
+        "SM_BG_02_SealRelay_Trim",
+        "SM_BG_02_SealRelay_Energy",
+        "SM_BG_02_SealRelay_Mechanism"
+      ],
+      "clip": "ACT_SM_BG_02_SealRelay_Mechanism_Deactivate",
+      "interaction_blender": [
+        0,
+        -1.85,
+        0
+      ],
+      "effect_origin_blender": [
+        0,
+        0,
+        3
+      ],
+      "origin": "ground center",
+      "front_blender": "-Y"
+    },
+    {
+      "index": 3,
+      "boss_index": 1,
+      "id": "PumpHouse",
+      "name": "배수 펌프실",
+      "file": "boss_arenas/buildings/SM_BG_03_PumpHouse.glb",
+      "nodes": [
+        "SM_BG_03_PumpHouse_Structure",
+        "SM_BG_03_PumpHouse_Trim",
+        "SM_BG_03_PumpHouse_Energy",
+        "SM_BG_03_PumpHouse_Mechanism"
+      ],
+      "clip": "ACT_SM_BG_03_PumpHouse_Mechanism_Deactivate",
+      "interaction_blender": [
+        0,
+        -2.4,
+        0
+      ],
+      "effect_origin_blender": [
+        0,
+        -1.73,
+        1.2
+      ],
+      "origin": "ground center",
+      "front_blender": "-Y"
+    },
+    {
+      "index": 4,
+      "boss_index": 1,
+      "id": "SluiceGate",
+      "name": "독수 차단 수문",
+      "file": "boss_arenas/buildings/SM_BG_04_SluiceGate.glb",
+      "nodes": [
+        "SM_BG_04_SluiceGate_Structure",
+        "SM_BG_04_SluiceGate_Trim",
+        "SM_BG_04_SluiceGate_Energy",
+        "SM_BG_04_SluiceGate_Mechanism"
+      ],
+      "clip": "ACT_SM_BG_04_SluiceGate_Mechanism_Deactivate",
+      "interaction_blender": [
+        0,
+        -2.2,
+        0
+      ],
+      "effect_origin_blender": [
+        0,
+        0,
+        1.59
+      ],
+      "origin": "ground center",
+      "front_blender": "-Y"
+    },
+    {
+      "index": 5,
+      "boss_index": 1,
+      "id": "FilterTower",
+      "name": "독안개 여과탑",
+      "file": "boss_arenas/buildings/SM_BG_05_FilterTower.glb",
+      "nodes": [
+        "SM_BG_05_FilterTower_Structure",
+        "SM_BG_05_FilterTower_Trim",
+        "SM_BG_05_FilterTower_Energy",
+        "SM_BG_05_FilterTower_Mechanism"
+      ],
+      "clip": "ACT_SM_BG_05_FilterTower_Mechanism_Deactivate",
+      "interaction_blender": [
+        0,
+        -2.05,
+        0
+      ],
+      "effect_origin_blender": [
+        0,
+        -1.1,
+        1.93
+      ],
+      "origin": "ground center",
+      "front_blender": "-Y"
+    },
+    {
+      "index": 6,
+      "boss_index": 2,
+      "id": "CoreSanctum",
+      "name": "석정 핵 제어소",
+      "file": "boss_arenas/buildings/SM_BG_06_CoreSanctum.glb",
+      "nodes": [
+        "SM_BG_06_CoreSanctum_Structure",
+        "SM_BG_06_CoreSanctum_Trim",
+        "SM_BG_06_CoreSanctum_Energy",
+        "SM_BG_06_CoreSanctum_Mechanism"
+      ],
+      "clip": "ACT_SM_BG_06_CoreSanctum_Mechanism_Deactivate",
+      "interaction_blender": [
+        0,
+        -2.25,
+        0
+      ],
+      "effect_origin_blender": [
+        0,
+        -1.47,
+        1.15
+      ],
+      "origin": "ground center",
+      "front_blender": "-Y"
+    },
+    {
+      "index": 7,
+      "boss_index": 2,
+      "id": "CoreBarrier",
+      "name": "분절 석정 방벽",
+      "file": "boss_arenas/buildings/SM_BG_07_CoreBarrier.glb",
+      "nodes": [
+        "SM_BG_07_CoreBarrier_Structure",
+        "SM_BG_07_CoreBarrier_Trim",
+        "SM_BG_07_CoreBarrier_Energy",
+        "SM_BG_07_CoreBarrier_Mechanism"
+      ],
+      "clip": "ACT_SM_BG_07_CoreBarrier_Mechanism_Deactivate",
+      "interaction_blender": [
+        0,
+        -1.75,
+        0
+      ],
+      "effect_origin_blender": [
+        0,
+        0,
+        1.4
+      ],
+      "origin": "ground center",
+      "front_blender": "-Y"
+    },
+    {
+      "index": 8,
+      "boss_index": 2,
+      "id": "ResonanceTower",
+      "name": "핵 공명탑",
+      "file": "boss_arenas/buildings/SM_BG_08_ResonanceTower.glb",
+      "nodes": [
+        "SM_BG_08_ResonanceTower_Structure",
+        "SM_BG_08_ResonanceTower_Trim",
+        "SM_BG_08_ResonanceTower_Energy",
+        "SM_BG_08_ResonanceTower_Mechanism"
+      ],
+      "clip": "ACT_SM_BG_08_ResonanceTower_Mechanism_Deactivate",
+      "interaction_blender": [
+        0,
+        -2.2,
+        0
+      ],
+      "effect_origin_blender": [
+        0,
+        0,
+        2.4
+      ],
+      "origin": "ground center",
+      "front_blender": "-Y"
+    }
+  ]
+}

@@ -27,7 +27,9 @@ namespace Art
         Point BossScreenBounds(int region);
         void BossAttackFx(PrototypeRenderer& r, int region, const ArenaAttack& attack,
                           Point p, float zoom, float releaseAge = -1.f);
-        void BossDevice(PrototypeRenderer& r, int region, Point p, float zoom, float opacity);
+        void BossDevice(PrototypeRenderer& r, int region, unsigned index, Point p,
+                        float zoom, float opacity, float age);
+        Point BossDeviceEffect(int region, unsigned index, float zoom) const;
         void BossHitFx(PrototypeRenderer& r, Point p, float zoom, float age);
         void Companion(
             PrototypeRenderer& r, const PlayerActor& player, Point p, float zoom, float time);
@@ -44,6 +46,8 @@ namespace Art
         int BuildingIndex(int region, uint32_t variant) const;
         int RuinBuildingIndex(uint32_t variant) const;
         bool VerifyBuildingPlacement() const;
+        bool VerifyBossBuildings(PrototypeRenderer& r);
+        bool VerifyBossFootprints(PrototypeRenderer& r);
 
       private:
         struct Source
@@ -98,7 +102,8 @@ namespace Art
                       float yaw,
                       float opacity = 1,
                       bool sharedDepth = false,
-                      bool additive = false);
+                      bool additive = false,
+                      const PrototypeRenderer::ModelFootprint& footprint = {});
         Matrix HandAttachment(const Model& model,
                               const Pose& bind,
                               const Pose& pose,
@@ -130,6 +135,12 @@ namespace Art
         };
         std::map<std::string, BossEffect> bossEffects_;
         std::array<std::string, 3> bossDevices_;
+        struct GimmickBuilding
+        {
+            std::string file, clip;
+            Vec3 interaction, effect;
+        };
+        std::array<std::array<GimmickBuilding, 3>, 3> gimmickBuildings_;
         std::string bossHit_;
         float bossFxScale_ = 1;
         std::map<std::string, Source> sources_;

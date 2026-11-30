@@ -65,6 +65,7 @@ struct ArenaAttack
     float remaining = 0, windup = 0, radius = 0, reach = 0, damage = 0, pulse = 0;
     bool lingering = false;
     bool Hits(FarmPoint target) const;
+    int FootprintShape() const;
 };
 
 struct ArenaTrial
@@ -73,9 +74,8 @@ struct ArenaTrial
     bool active = false;
     unsigned used = 0;
     unsigned casts = 0;
-    float hold = 0;
-    float linkTime = 0;
-    int holdingDevice = -1;
+    int neutralizedPool = -1;
+    std::array<float, 3> mechanismAge{{-1, -1, -1}};
 
     unsigned DeviceCount() const { return unsigned(phase + 1); }
     unsigned UsedCount() const
@@ -221,7 +221,6 @@ class LivingWorld
     int QuestStage() const;
     void RestoreGuardian(SceneGraph& graph);
     void SpawnArenaBoss(SceneGraph& graph, ActorId parent, int region);
-    bool UseArenaDevice(FarmPoint player, GameplayContext& context);
     float LimitArenaDamage(NpcActor& boss, float damage);
     ArenaAttack arenaAttack;
     ArenaAttack arenaRelease;

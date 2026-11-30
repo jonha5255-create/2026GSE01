@@ -12,6 +12,7 @@ uniform vec3 stretch, offset;
 out vec4 tint;
 out vec3 glow;
 out vec3 worldNormal;
+out vec2 modelGround;
 void main()
 {
     mat4 skin = bones[joints.x]*weights.x;
@@ -22,6 +23,7 @@ void main()
     float c = cos(yaw), s = sin(yaw);
     mat3 turn = mat3(c,0,-s, 0,1,0, s,0,c);
     p = (turn*p)*stretch;
+    modelGround = p.xz;
     worldNormal = (turn * mat3(skin) * normal) / max(stretch,vec3(.0001));
     vec2 screen = origin + vec2((p.x-p.z)*.85, (p.x+p.z)*.425-p.y)*scale;
     gl_Position = vec4(screen.x/viewport.x*2-1, 1-screen.y/viewport.y*2,

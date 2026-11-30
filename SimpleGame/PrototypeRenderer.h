@@ -73,6 +73,14 @@ class PrototypeRenderer
         float weights[4];
     };
 
+    struct ModelFootprint
+    {
+        int shape = 0;
+        float units = 1;
+        std::array<float, 4> parameters{};
+        std::array<float, 4> bounds{{-1e9f, -1e9f, 1e9f, 1e9f}};
+    };
+
     // Immutable geometry stays on the GPU. Only a small bone palette changes.
     void ModelMesh(const std::string& key,
                    const std::vector<ModelVertex>& vertices,
@@ -85,7 +93,8 @@ class PrototypeRenderer
                    float opacity = 1,
                    bool sharedDepth = false,
                    bool additive = false,
-                   bool linearMaterial = false);
+                   bool linearMaterial = false,
+                   const ModelFootprint& footprint = {});
 
     void RebuildDiskCache(bool rebuild)
     {

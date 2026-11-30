@@ -1,0 +1,92 @@
+[
+  {
+    "file": "SM_BG_00_SealShrine.glb",
+    "nodes": [
+      "SM_BG_00_SealShrine_Structure",
+      "SM_BG_00_SealShrine_Trim",
+      "SM_BG_00_SealShrine_Energy",
+      "SM_BG_00_SealShrine_Mechanism"
+    ],
+    "clip": "ACT_SM_BG_00_SealShrine_Mechanism_Deactivate"
+  },
+  {
+    "file": "SM_BG_01_SealGate.glb",
+    "nodes": [
+      "SM_BG_01_SealGate_Structure",
+      "SM_BG_01_SealGate_Trim",
+      "SM_BG_01_SealGate_Energy",
+      "SM_BG_01_SealGate_Mechanism"
+    ],
+    "clip": "ACT_SM_BG_01_SealGate_Mechanism_Deactivate"
+  },
+  {
+    "file": "SM_BG_02_SealRelay.glb",
+    "nodes": [
+      "SM_BG_02_SealRelay_Structure",
+      "SM_BG_02_SealRelay_Trim",
+      "SM_BG_02_SealRelay_Energy",
+      "SM_BG_02_SealRelay_Mechanism"
+    ],
+    "clip": "ACT_SM_BG_02_SealRelay_Mechanism_Deactivate"
+  },
+  {
+    "file": "SM_BG_03_PumpHouse.glb",
+    "nodes": [
+      "SM_BG_03_PumpHouse_Structure",
+      "SM_BG_03_PumpHouse_Trim",
+      "SM_BG_03_PumpHouse_Energy",
+      "SM_BG_03_PumpHouse_Mechanism"
+    ],
+    "clip": "ACT_SM_BG_03_PumpHouse_Mechanism_Deactivate"
+  },
+  {
+    "file": "SM_BG_04_SluiceGate.glb",
+    "nodes": [
+      "SM_BG_04_SluiceGate_Structure",
+      "SM_BG_04_SluiceGate_Trim",
+      "SM_BG_04_SluiceGate_Energy",
+      "SM_BG_04_SluiceGate_Mechanism"
+    ],
+    "clip": "ACT_SM_BG_04_SluiceGate_Mechanism_Deactivate"
+  },
+  {
+    "file": "SM_BG_05_FilterTower.glb",
+    "nodes": [
+      "SM_BG_05_FilterTower_Structure",
+      "SM_BG_05_FilterTower_Trim",
+      "SM_BG_05_FilterTower_Energy",
+      "SM_BG_05_FilterTower_Mechanism"
+    ],
+    "clip": "ACT_SM_BG_05_FilterTower_Mechanism_Deactivate"
+  },
+  {
+    "file": "SM_BG_06_CoreSanctum.glb",
+    "nodes": [
+      "SM_BG_06_CoreSanctum_Structure",
+      "SM_BG_06_CoreSanctum_Trim",
+      "SM_BG_06_CoreSanctum_Energy",
+      "SM_BG_06_CoreSanctum_Mechanism"
+    ],
+    "clip": "ACT_SM_BG_06_CoreSanctum_Mechanism_Deactivate"
+  },
+  {
+    "file": "SM_BG_07_CoreBarrier.glb",
+    "nodes": [
+      "SM_BG_07_CoreBarrier_Structure",
+      "SM_BG_07_CoreBarrier_Trim",
+      "SM_BG_07_CoreBarrier_Energy",
+      "SM_BG_07_CoreBarrier_Mechanism"
+    ],
+    "clip": "ACT_SM_BG_07_CoreBarrier_Mechanism_Deactivate"
+  },
+  {
+    "file": "SM_BG_08_ResonanceTower.glb",
+    "nodes": [
+      "SM_BG_08_ResonanceTower_Structure",
+      "SM_BG_08_ResonanceTower_Trim",
+      "SM_BG_08_ResonanceTower_Energy",
+      "SM_BG_08_ResonanceTower_Mechanism"
+    ],
+    "clip": "ACT_SM_BG_08_ResonanceTower_Mechanism_Deactivate"
+  }
+]

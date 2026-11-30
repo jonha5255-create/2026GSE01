@@ -23,7 +23,8 @@ class PrototypeWorld : private ActorRenderContext
     void MouseSkill();
     void PrepareArt();
     void SaveGame(const std::filesystem::path& path) const;
-    static std::unique_ptr<PrototypeWorld> LoadGame(const std::filesystem::path& path, bool living);
+    static std::unique_ptr<PrototypeWorld> LoadGame(const std::filesystem::path& path, bool living,
+                                                   uint32_t seed = 2026);
     void Respawn();
     int ProgressCheckpoint() const;
     uint32_t Seed() const { return seed_; }

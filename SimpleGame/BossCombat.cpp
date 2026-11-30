@@ -29,9 +29,11 @@ namespace
 
     constexpr PatternSpec TrialPatterns[] = {
         {ArenaPattern::Charge, "봉인 돌진 / 표시된 봉인석 뒤로 유도", 1.75f, 38, 370, 29},
-        {ArenaPattern::Poison, "독웅덩이 / 배수판에서 떨어진 곳에 유도", 1.15f, 61, 0, 14},
-        {ArenaPattern::Core, "핵 폭주 / 장치를 연속으로 해제", 8.f, 0, 0, 32},
+        {ArenaPattern::Poison, "독을 정화 배수구에 유도하세요", 1.15f, 61, 0, 14},
+        {ArenaPattern::Core, "붕괴 폭주 / 빛나는 기둥 뒤로", 3.2f, 42, 0, 32},
     };
+    constexpr PatternSpec PoisonLeap =
+        {ArenaPattern::Pounce, "포식 도약 / 정화수로 유인한 뒤 회피", 1.6f, 57, 340, 26};
     constexpr PatternSpec BloodWave =
         {ArenaPattern::BloodSeal, "핏빛 파동 / 중앙 원으로", 2.6f, 78, 0, 27};
 }
@@ -48,7 +50,7 @@ FarmPoint ArenaDevice(int region, unsigned index)
 
 const char* ArenaDeviceName(int region)
 {
-    constexpr const char* names[] = {"봉인석", "배수판", "핵 장치"};
+    constexpr const char* names[] = {"봉인석", "정화 배수구", "피뢰 기둥"};
     return names[region];
 }
 
@@ -78,9 +80,26 @@ bool ArenaAttack::Hits(FarmPoint target) const
         return forward >= 0 && forward <= reach && std::abs(side) <= radius;
     }
     case ArenaPattern::Core:
-        return true;
+        return Length(delta) > radius;
     default:
         return false;
+    }
+}
+
+int ArenaAttack::FootprintShape() const
+{
+    switch (pattern)
+    {
+    case ArenaPattern::Circle:
+    case ArenaPattern::Poison:
+    case ArenaPattern::Pounce: return 1;
+    case ArenaPattern::Charge: return 2;
+    case ArenaPattern::Fan: return 3;
+    case ArenaPattern::Cross: return 4;
+    case ArenaPattern::Ring: return 5;
+    case ArenaPattern::BloodSeal:
+    case ArenaPattern::Core: return 6;
+    default: return 0;
     }
 }
 
@@ -103,19 +122,23 @@ float LivingWorld::LimitArenaDamage(NpcActor& boss, float damage)
     ++arenaTrial.phase;
     arenaTrial.active = true;
     arenaTrial.used = arenaTrial.casts = 0;
-    arenaTrial.hold = arenaTrial.linkTime = 0;
-    arenaTrial.holdingDevice = -1;
+    arenaTrial.neutralizedPool = -1;
+    arenaTrial.mechanismAge.fill(-1);
     arenaAttack = {};
     boss.attackTime = -1;
     boss.cooldown = 1.3f;
-    dialogue = arenaTrial.phase == 1 ? "보스가 맵 장치에 힘을 연결했습니다."
-                                     : "발악 단계! 강화된 장치 연결을 모두 끊으세요.";
+    constexpr const char* instructions[] = {
+        "뿔왕의 돌진을 빛나는 봉인석에 맞혀 흉갑을 깨뜨리세요.",
+        "배수구에 독을 떨어뜨려 정화한 뒤, 포식견의 도약을 정화수로 유인하세요.",
+        "빛나는 피뢰 기둥의 원 안에서 폭주를 피하세요. 성공할 때마다 거신이 과열됩니다."};
+    dialogue = instructions[boss.bossRegion];
     return toThreshold;
 }
 
 void LivingWorld::CompleteArenaDevice(NpcActor& boss, unsigned index)
 {
     arenaTrial.used |= 1u << index;
+    arenaTrial.mechanismAge[index] = 0;
     if (arenaTrial.UsedCount() == arenaTrial.DeviceCount())
     {
         arenaTrial.active = false;
@@ -123,31 +146,12 @@ void LivingWorld::CompleteArenaDevice(NpcActor& boss, unsigned index)
         arenaBreakTime = .45f;
         boss.attackTime = -1;
         boss.cooldown = 2.8f;
-        dialogue = "보호막이 깨졌습니다. 보스가 멈춘 사이 공격하세요.";
+        constexpr const char* success[] = {
+            "흉갑이 깨져 뿔왕이 기절했습니다. 지금 공격하세요.",
+            "정화수를 삼킨 포식견이 쓰러졌습니다. 지금 공격하세요.",
+            "과열된 핵이 노출됐습니다. 거신이 냉각되기 전에 공격하세요."};
+        dialogue = success[boss.bossRegion];
     }
-}
-
-bool LivingWorld::UseArenaDevice(FarmPoint player, GameplayContext& context)
-{
-    auto* boss = context.scene.Get<NpcActor>(arenaBoss);
-    if (!arenaTrial.active || !boss || boss->bossRegion != 2)
-    {
-        return false;
-    }
-    for (unsigned i = 0; i < arenaTrial.DeviceCount(); ++i)
-    {
-        if ((arenaTrial.used & (1u << i)) || Length(Minus(ArenaDevice(2, i), player)) >= 34)
-        {
-            continue;
-        }
-        if (arenaTrial.used == 0)
-        {
-            arenaTrial.linkTime = arenaTrial.phase == 1 ? 4.f : 5.f;
-        }
-        CompleteArenaDevice(*boss, i);
-        return true;
-    }
-    return false;
 }
 
 void LivingWorld::UpdateArenaBoss(NpcActor& boss, float dt, GameplayContext& context)
@@ -184,47 +188,6 @@ void LivingWorld::UpdateArenaBoss(NpcActor& boss, float dt, GameplayContext& con
         }
     };
     auto& attack = arenaAttack;
-    if (arenaTrial.active && boss.bossRegion == 2 && arenaTrial.used != 0)
-    {
-        arenaTrial.linkTime -= dt;
-        if (arenaTrial.linkTime <= 0)
-        {
-            arenaTrial.used = 0;
-        }
-    }
-    if (arenaTrial.active && boss.bossRegion == 1)
-    {
-        int plate = -1;
-        for (unsigned i = 0; i < arenaTrial.DeviceCount(); ++i)
-        {
-            if (!(arenaTrial.used & (1u << i))
-                && Length(Minus(player, ArenaDevice(1, i))) < 34
-                && !(attack.lingering && attack.Hits(player)))
-            {
-                plate = int(i);
-                break;
-            }
-        }
-        if (plate != arenaTrial.holdingDevice)
-        {
-            arenaTrial.hold = 0;
-            arenaTrial.holdingDevice = plate;
-        }
-        if (plate >= 0)
-        {
-            arenaTrial.hold += dt;
-            if (arenaTrial.hold >= 1.f)
-            {
-                CompleteArenaDevice(boss, unsigned(plate));
-                arenaTrial.hold = 0;
-                arenaTrial.holdingDevice = -1;
-                if (!arenaTrial.active)
-                {
-                    return;
-                }
-            }
-        }
-    }
     if (boss.attackTime >= boss.arenaWindup)
     {
         boss.attackTime += dt;
@@ -257,7 +220,26 @@ void LivingWorld::UpdateArenaBoss(NpcActor& boss, float dt, GameplayContext& con
         {
             return;
         }
-        if (!attack.lingering && attack.Hits(player))
+        if (!attack.lingering && attack.pattern == ArenaPattern::Core && arenaTrial.active)
+        {
+            const auto shelter = ArenaDevice(2, arenaTrial.UsedCount());
+            if (Length(Minus(player, shelter)) <= attack.radius)
+            {
+                CompleteArenaDevice(boss, arenaTrial.UsedCount());
+                if (!arenaTrial.active)
+                {
+                    return;
+                }
+            }
+            else
+            {
+                hitPlayer(attack.damage);
+                arenaTrial.used = 0;
+                arenaTrial.mechanismAge.fill(-1);
+                dialogue = "피뢰에 실패했습니다. 기둥의 빛과 안전 원을 확인하세요.";
+            }
+        }
+        else if (!attack.lingering && attack.Hits(player))
         {
             hitPlayer(attack.damage);
         }
@@ -294,6 +276,19 @@ void LivingWorld::UpdateArenaBoss(NpcActor& boss, float dt, GameplayContext& con
         if (attack.pattern == ArenaPattern::Pounce)
         {
             boss.SetPosition({origin.x + attack.origin.x, origin.y + attack.origin.y});
+            if (arenaTrial.active && boss.bossRegion == 1 && arenaTrial.neutralizedPool >= 0)
+            {
+                unsigned pool = unsigned(arenaTrial.neutralizedPool);
+                if (Length(Minus(boss.local, ArenaDevice(1, pool))) < 46)
+                {
+                    arenaTrial.neutralizedPool = -1;
+                    CompleteArenaDevice(boss, pool);
+                    if (!arenaTrial.active)
+                    {
+                        return;
+                    }
+                }
+            }
         }
         if (!attack.lingering)
         {
@@ -304,6 +299,22 @@ void LivingWorld::UpdateArenaBoss(NpcActor& boss, float dt, GameplayContext& con
             attack.lingering = true;
             attack.remaining = 3.6f;
             attack.pulse = .9f;
+            if (arenaTrial.active && boss.bossRegion == 1)
+            {
+                for (unsigned i = 0; i < arenaTrial.DeviceCount(); ++i)
+                {
+                    if (!(arenaTrial.used & (1u << i))
+                        && Length(Minus(attack.origin, ArenaDevice(1, i))) < 34)
+                    {
+                        arenaTrial.neutralizedPool = int(i);
+                        arenaTrial.mechanismAge[i] = 0;
+                        attack = {};
+                        boss.cooldown = 1.2f;
+                        dialogue = "정화수가 생성됐습니다. 포식견을 이 원으로 유인하세요.";
+                        return;
+                    }
+                }
+            }
             return;
         }
         attack = {};
@@ -317,7 +328,9 @@ void LivingWorld::UpdateArenaBoss(NpcActor& boss, float dt, GameplayContext& con
     const bool bloodWave = arenaTrial.active && boss.bossRegion == 0
                            && arenaTrial.phase == 2 && arenaTrial.casts % 2 == 1;
     const auto& spec = !arenaTrial.active ? Patterns[boss.bossRegion][phase]
-                       : bloodWave ? BloodWave : TrialPatterns[boss.bossRegion];
+                       : bloodWave ? BloodWave
+                       : boss.bossRegion == 1 && arenaTrial.neutralizedPool >= 0 ? PoisonLeap
+                       : TrialPatterns[boss.bossRegion];
     const auto delta = Minus(player, boss.local);
     if (boss.cooldown > 0)
     {
@@ -348,6 +361,10 @@ void LivingWorld::UpdateArenaBoss(NpcActor& boss, float dt, GameplayContext& con
     if (spec.pattern == ArenaPattern::BloodSeal)
     {
         attack.origin = {ArenaCenter, ArenaCenter};
+    }
+    if (spec.pattern == ArenaPattern::Core)
+    {
+        attack.origin = ArenaDevice(2, arenaTrial.UsedCount());
     }
     attack.direction = Length(delta) > .01f ? Unit(delta) : boss.moveFacing;
     attack.remaining = attack.windup = spec.windup * (arenaTrial.phase == 2 ? .82f : 1.f);

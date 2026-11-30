@@ -1097,6 +1097,13 @@ void LivingWorld::Tick(float dt, GameplayContext& context)
     arenaReleaseAge += dt;
     arenaHitTime = std::max(0.f, arenaHitTime - dt);
     arenaBreakTime = std::max(0.f, arenaBreakTime - dt);
+    for (auto& age : arenaTrial.mechanismAge)
+    {
+        if (age >= 0)
+        {
+            age += dt;
+        }
+    }
     UpdateSettlements(dt, context);
     std::vector<WorldIncident> reports;
     for (auto& incident : incidents)

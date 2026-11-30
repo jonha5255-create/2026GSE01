@@ -658,7 +658,8 @@ void PrototypeRenderer::ModelMesh(const std::string& key,
                                   float opacity,
                                   bool sharedDepth,
                                   bool additive,
-                                  bool linearMaterial)
+                                  bool linearMaterial,
+                                  const ModelFootprint& footprint)
 {
     if (vertices.empty())
     {
@@ -752,6 +753,10 @@ void PrototypeRenderer::ModelMesh(const std::string& key,
     glUniform3fv(uniform("offset"), 1, offset.data());
     glUniform1i(uniform("linearScene"), linearScene_);
     glUniform1i(uniform("linearMaterial"),linearMaterial);
+    glUniform1i(uniform("footprintShape"), footprint.shape);
+    glUniform1f(uniform("footprintUnits"), footprint.units);
+    glUniform4fv(uniform("footprintParameters"), 1, footprint.parameters.data());
+    glUniform4fv(uniform("footprintBounds"), 1, footprint.bounds.data());
     // The scene graph controls inter-actor painter order; depth resolves only
     // surfaces within this model, removing per-frame CPU triangle sorting.
     if (additive)
