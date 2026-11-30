@@ -155,12 +155,21 @@ namespace
     {
         if (key == 27)
         {
+            if (world && world->CloseTravelMenu())
+            {
+                return;
+            }
             platform.RequestClose();
             return;
         }
         if (key >= 'A' && key <= 'Z')
         {
             key += 32;
+        }
+        if (world && !assetGallery && world->TravelMenuOpen())
+        {
+            world->Key(key, true);
+            return;
         }
         if (assetGallery)
         {
@@ -1062,6 +1071,15 @@ int main(int argc, char** argv)
                     ok = Snapshot(file.c_str()) && ok;
                 }
             }
+            for (int village = 0; village < int(VillageLayouts().size()); ++village)
+            {
+                world = std::make_unique<PrototypeWorld>(2026);
+                world->PreviewVillage(village);
+                auto file = L"village-theme-" + std::to_wstring(village) + L".bmp";
+                ok = Snapshot(file.c_str()) && ok;
+            }
+            world->PreviewVillage(6, true);
+            ok = Snapshot(L"village-portal-menu.bmp") && ok;
             world = std::move(savedWorld);
         }
         for (int form = 0; form < 3; ++form)

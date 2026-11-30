@@ -27,6 +27,8 @@ class PrototypeWorld : private ActorRenderContext
                                                    uint32_t seed = 2026);
     void Respawn();
     int ProgressCheckpoint() const;
+    bool TravelMenuOpen() const { return portalTown_ >= 0; }
+    bool CloseTravelMenu();
     uint32_t Seed() const { return seed_; }
     void Draw(PrototypeRenderer& r);
     void DrawUI(PrototypeRenderer& r);
@@ -39,6 +41,7 @@ class PrototypeWorld : private ActorRenderContext
     void PreviewRoadJunction();
     void PreviewRuins();
     void PreviewArena(int region, bool released = false);
+    void PreviewVillage(int village, bool menu = false);
 
   private:
     using Coord = std::pair<int64_t, int64_t>;
@@ -49,6 +52,9 @@ class PrototypeWorld : private ActorRenderContext
     bool Walkable(float x, float y, float radius) const;
     void Move(float dx, float dy);
     void Relocate(const Location& target);
+    bool OpenVillagePortal();
+    void TravelToVillage(int village);
+    void DrawTravelMenu(PrototypeRenderer& r);
     void EnterBossRoom(int region);
     void LeaveBossRoom(bool defeated);
     void DrawBossRoom(PrototypeRenderer& r);
@@ -120,6 +126,7 @@ class PrototypeWorld : private ActorRenderContext
     FarmPoint arenaPosition_{};
     bool keys_[256] = {};
     bool mapExpanded_ = false;
+    int portalTown_ = -1, portalDestination_ = 0;
     bool distortion_ = true, memory_ = false, debug_ = false;
     float time_ = 0, zoom_ = 1;
     Point center_{640, 400}, cameraLag_{0, 0};

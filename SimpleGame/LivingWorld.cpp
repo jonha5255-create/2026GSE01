@@ -166,7 +166,8 @@ const char* LivingWorld::SiteName(TownSite site)
                                   "동부 중계기",
                                   "사라진 승강장 신호",
                                   "존재하지 않는 역",
-                                  "보스방 입구"};
+                                  "보스방 입구",
+                                  "마을 이동 포탈"};
     return names[int(site)];
 }
 
@@ -335,6 +336,19 @@ void LivingWorld::Initialize(SceneGraph& graph, uint32_t seed)
         settlement->index = village;
         settlement->local = {layouts[village].x * 640.f, layouts[village].y * 640.f};
         settlement->dispatchTimer = 10 + village * 2.f;
+        auto& portal = graph.Spawn<TownSiteActor>(settlement->Id(), TownSite::VillagePortal);
+        portal.local = {0, VillagePortalY};
+        portal.villageIndex = village;
+        for (int region = 0; region < int(BossArenas.size()); ++region)
+        {
+            const auto& arena = BossArenas[region];
+            if (arena.village == village)
+            {
+                auto& gate = graph.Spawn<TownSiteActor>(settlement->Id(), TownSite::ArenaGate);
+                gate.bossRegion = region;
+                gate.local = {ArenaCenter - 90.f, ArenaGate - 90.f};
+            }
+        }
         if (village != 0)
         {
             graph.Spawn<TownSiteActor>(settlement->Id(), TownSite::Market).local = {-25, 0};

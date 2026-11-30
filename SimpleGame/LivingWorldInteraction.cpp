@@ -96,13 +96,13 @@ void LivingWorld::AdvanceStory(TownSite site)
         }
         else if (story.caseClosed)
         {
-            dialogue = "백연: 삼역의 유물을 지워진 역으로 가져가세요. 그곳에 하린이 있어요.";
+            dialogue = "백연: 포탈로 황혼·안개·잿빛 마을을 찾아가 세 유물을 모으세요.";
         }
         else if (story.weaponAwakened)
         {
             story.caseClosed = true;
             gold += 80;
-            dialogue = "백연: 하린은 역에 갇혀 있어요. 삼역의 유물을 모아 봉인을 푸세요. 보상 80전.";
+            dialogue = "백연: 황혼·안개·잿빛 마을의 봉인을 조사하세요. 마을 포탈을 이용하세요. 보상 80전.";
         }
         else if (story.mukContracted && story.hunted >= 3 && !story.reported)
         {
@@ -586,8 +586,9 @@ std::string LivingWorld::QuestInstruction() const
 {
     if (QuestStep() == 15)
     {
-        return arenaBoss == NoActor ? "보스방 입구에서 E로 전투 시작"
-                                     : "공격 예고 범위를 피하고 보스를 처치하세요.";
+        int region = !(bossRelics & 1) ? 0 : !(bossRelics & 2) ? 1 : 2;
+        return std::string("포탈 → ") + VillageLayouts()[BossArenas[region].village].name
+               + " → 보스방에서 E";
     }
     if (CombatQuest())
     {

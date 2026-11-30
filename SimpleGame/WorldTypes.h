@@ -14,20 +14,22 @@ struct Location
 struct BossArenaLayout
 {
     int cx, cy;
+    int village;
     const char* name;
     const char* boss;
 };
 
 inline constexpr std::array<BossArenaLayout, 3> BossArenas{{
-    {2, 0, "핏빛 제단", "핏빛 제단의 뿔왕"},
-    {0, 2, "독안개 분지", "독안개 포식견"},
-    {-2, 0, "붕괴 석정", "붕괴 석정의 거신"},
+    {9, 0, 1, "핏빛 제단", "핏빛 제단의 뿔왕"},
+    {-9, 0, 2, "독안개 분지", "독안개 포식견"},
+    {9, 9, 5, "붕괴 석정", "붕괴 석정의 거신"},
 }};
 inline constexpr float ArenaScale = 30.f;
 inline constexpr float ArenaCenter = 320.f;
 inline constexpr float ArenaHalf = 22.f * ArenaScale;
 inline constexpr float ArenaEntry = ArenaCenter + 19.f * ArenaScale;
 inline constexpr float ArenaGate = 496.f;
+inline constexpr float VillagePortalY = -200.f;
 
 struct CityChunk
 {
@@ -37,7 +39,7 @@ struct CityChunk
     int district = 0;
     bool village = false;
     int villageIndex = -1;
-    int bossRegion = -1;     // Three authored wilderness arenas around the home village.
+    int bossRegion = -1;     // Persistent boss doors in three different villages.
     std::vector<int> styles; // 0: intact building, 1: ruin, 2: defensive wall.
 
     struct Plot
@@ -63,6 +65,8 @@ struct VillageLayout
 {
     int x, y;
     const char* name;
+    const char* mood;
+    std::array<int, 3> ground, light;
 };
 
 const std::vector<VillageLayout>& VillageLayouts();

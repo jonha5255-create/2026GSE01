@@ -329,12 +329,6 @@ void PrototypeWorld::PopulateChunk(Coord coord, ChunkActor& chunk)
             graph.Spawn<NatureActor>(parent, i % 2 == 0 ? "tree" : "rock", int(next() % 4));
         nature.local = point;
     }
-    if (chunk.data.bossRegion >= 0)
-    {
-        auto& gate = graph.Spawn<TownSiteActor>(parent, TownSite::ArenaGate);
-        gate.bossRegion = chunk.data.bossRegion;
-        gate.local = {ArenaCenter, ArenaGate};
-    }
     int spawned = 0;
     for (int attempt = 0; attempt < 80 && spawned < count; ++attempt)
     {
@@ -541,6 +535,73 @@ void PrototypeWorld::Respawn()
     }
 }
 
+bool PrototypeWorld::OpenVillagePortal()
+{
+    if (overworld_ || level_.state == RunState::Lost)
+    {
+        return false;
+    }
+    for (const auto* site : level_.Graph().Query<TownSiteActor>())
+    {
+        if (site->site == TownSite::VillagePortal && Length(site->Position()) < 65)
+        {
+            portalTown_ = site->villageIndex;
+            portalDestination_ = (portalTown_ + 1) % int(VillageLayouts().size());
+            std::fill(std::begin(keys_), std::end(keys_), false);
+            level_.Player().moveInput = {};
+            level_.Player().recoilVelocity = {};
+            level_.Player().firingHold = 0;
+            mapExpanded_ = false;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool PrototypeWorld::CloseTravelMenu()
+{
+    if (!TravelMenuOpen())
+    {
+        return false;
+    }
+    portalTown_ = -1;
+    std::fill(std::begin(keys_), std::end(keys_), false);
+    return true;
+}
+
+void PrototypeWorld::TravelToVillage(int village)
+{
+    if (overworld_ || level_.state == RunState::Lost)
+    {
+        return;
+    }
+    const auto& layout = VillageLayouts().at(village);
+    Location arrival{layout.x, layout.y, 90, 90 + VillagePortalY};
+    arrival.Normalize();
+    if (Blocked(arrival))
+    {
+        level_.society.dialogue = "도착 지점을 확인할 수 없습니다. 다시 시도하세요.";
+        return;
+    }
+    for (auto* bullet : level_.Bullets())
+    {
+        bullet->Destroy();
+    }
+    for (auto* effect : level_.Graph().Query<WeaponVfxActor>())
+    {
+        effect->Destroy();
+    }
+    level_.Weapon().skillTime = level_.Weapon().animationTime = -1;
+    level_.Weapon().swingTime = level_.Weapon().muzzleFlash = 0;
+    level_.Player().invulnerable = 2.f;
+    level_.Player().recoilVelocity = {};
+    level_.Player().firingHold = 0;
+    CloseTravelMenu();
+    Relocate(arrival);
+    level_.society.dialogue = std::string(layout.name) + "에 도착했습니다. " + layout.mood;
+    RenderDiagnostics::Get().Event("village_portal", "destination=" + std::to_string(village));
+}
+
 void PrototypeWorld::EnterBossRoom(int region)
 {
     for (auto* projectile : level_.Bullets())
@@ -604,6 +665,31 @@ void PrototypeWorld::Key(unsigned char key, bool down)
     keys_[key] = down;
     if (!pressed)
     {
+        return;
+    }
+    if (TravelMenuOpen())
+    {
+        keys_[key] = false;
+        if (key == 27 || key == '\t')
+        {
+            CloseTravelMenu();
+        }
+        else if (key == 'w' || key == 'a')
+        {
+            portalDestination_ = (portalDestination_ + 6) % 7;
+        }
+        else if (key == 's' || key == 'd')
+        {
+            portalDestination_ = (portalDestination_ + 1) % 7;
+        }
+        else if (key >= '1' && key <= '7')
+        {
+            TravelToVillage(key - '1');
+        }
+        else if (key == 'e' || key == '\r')
+        {
+            TravelToVillage(portalDestination_);
+        }
         return;
     }
     if (key >= '1' && key <= '3' && level_.state != RunState::Lost)
@@ -674,6 +760,10 @@ void PrototypeWorld::Key(unsigned char key, bool down)
                 return;
             }
             int region = -1;
+            if (OpenVillagePortal())
+            {
+                return;
+            }
             context.enterArena = [&](int requested) { region = requested; };
             level_.society.Interact(context);
             if (region >= 0)
@@ -723,7 +813,7 @@ void PrototypeWorld::Key(unsigned char key, bool down)
 
 void PrototypeWorld::MouseSkill()
 {
-    if (!level_.Player().enabled || mapExpanded_)
+    if (!level_.Player().enabled || mapExpanded_ || TravelMenuOpen())
     {
         return;
     }
@@ -737,7 +827,7 @@ void PrototypeWorld::MouseSkill()
 
 void PrototypeWorld::MouseAttack(int x, int y, int width, int height)
 {
-    if (mapExpanded_ || width <= 0 || height <= 0 || x < 0 || y < 0 || x >= width || y >= height
+    if (TravelMenuOpen() || mapExpanded_ || width <= 0 || height <= 0 || x < 0 || y < 0 || x >= width || y >= height
         || level_.state == RunState::Lost || level_.state == RunState::Won
         || !level_.Player().enabled || level_.Player().weaponRaise > 0)
     {
@@ -854,8 +944,8 @@ void PrototypeWorld::Update(float dt)
 {
     dt = std::max(0.f, std::min(dt, .05f));
     time_ += dt;
-    level_.Player().moveInput = {float(keys_['d']) - float(keys_['a']),
-                                 float(keys_['s']) - float(keys_['w'])};
+    level_.Player().moveInput = TravelMenuOpen() ? FarmPoint{}
+        : FarmPoint{float(keys_['d']) - float(keys_['a']), float(keys_['s']) - float(keys_['w'])};
     level_.Update(
         dt,
         [&](float x, float y, float radius)
@@ -867,6 +957,10 @@ void PrototypeWorld::Update(float dt)
             Move(dx, dy);
         });
     float follow = 1 - std::exp(-10 * dt);
+    if (level_.state == RunState::Lost)
+    {
+        CloseTravelMenu();
+    }
     cameraLag_ = Lerp(cameraLag_, {0, 0}, follow);
     WorldMonitor::Get().Publish(overworld_ ? *overworld_ : level_, player_,
                                 chunks_.size(), seed_, monitorWorldId_);
@@ -920,7 +1014,7 @@ void PrototypeWorld::LocalMesh(PrototypeRenderer& r,
 void PrototypeWorld::Floor(PrototypeRenderer& r, float x, float y, const CityChunk& chunk)
 {
     LocalMesh(r,
-              "floor:city-v12:" + std::to_string(chunk.bossRegion) + ":"
+              "floor:city-v13:" + std::to_string(chunk.bossRegion) + ":"
                   + std::to_string(chunk.seed) + ":" + std::to_string(chunk.roadX) + ":"
                   + std::to_string(chunk.roadY) + ":" + std::to_string(debug_),
               x,
@@ -947,7 +1041,13 @@ void PrototypeWorld::FloorGeometry(PrototypeRenderer& r, float x, float y, const
             r.Quad(p(x0, y0), p(x1, y0), p(x1, y1), p(x0, y1), color);
         }
     };
-    rect(0, 0, Side, Side, chunk.village ? Color(44, 57, 48) : Color(49, 43, 37));
+    auto ground = Color(49, 43, 37);
+    if (chunk.village)
+    {
+        const auto& theme = VillageLayouts().at(chunk.villageIndex).ground;
+        ground = Color(theme[0], theme[1], theme[2]);
+    }
+    rect(0, 0, Side, Side, ground);
     if (!chunk.village)
     {
         for (int i = 0; i < 65; ++i)
@@ -1834,6 +1934,10 @@ void PrototypeWorld::Hud(PrototypeRenderer& r)
     if (level_.society.enabled)
     {
         LivingHud(r);
+        if (TravelMenuOpen())
+        {
+            DrawTravelMenu(r);
+        }
         return;
     }
     float uiScale = std::min(1.f, std::min(r.Width() / 1280.f, r.Height() / 800.f));
@@ -2425,6 +2529,60 @@ bool PrototypeWorld::SelfTest()
     };
     bool ok = LevelOne::SelfTest();
     ok = LivingWorld::SelfTest() && ok;
+    {
+        PrototypeWorld transport(2026);
+        transport.Move(0, VillagePortalY);
+        transport.Key('e', true);
+        transport.Key('e', false);
+        bool portals = transport.TravelMenuOpen();
+        auto start = transport.player_;
+        transport.Key('s', true);
+        transport.Update(.04f);
+        transport.Key('s', false);
+        portals &= transport.player_.cx == start.cx && transport.player_.cy == start.cy
+                   && transport.player_.x == start.x && transport.player_.y == start.y;
+        transport.level_.Player().yokaiGrowth[2].level = 6;
+        for (int village = 0; village < int(VillageLayouts().size()); ++village)
+        {
+            if (!transport.TravelMenuOpen())
+            {
+                transport.Key('e', true);
+                transport.Key('e', false);
+            }
+            portals &= transport.TravelMenuOpen();
+            transport.Key(static_cast<unsigned char>('1' + village), true);
+            transport.Key(static_cast<unsigned char>('1' + village), false);
+            int nearby = -1;
+            for (const auto* site : transport.level_.Graph().Query<TownSiteActor>())
+            {
+                if (site->site == TownSite::VillagePortal && Length(site->Position()) < 1)
+                {
+                    nearby = site->villageIndex;
+                }
+            }
+            portals &= !transport.TravelMenuOpen() && nearby == village
+                       && transport.Walkable(0, 0, 12)
+                       && transport.level_.Player().yokaiGrowth[2].level == 6
+                       && transport.level_.Graph().Query<TownActor>().size() == 7;
+        }
+        transport.Key('e', true);
+        transport.Key('e', false);
+        portals &= transport.CloseTravelMenu() && !transport.TravelMenuOpen();
+        ok &= require(portals, "seven village portals travel safely and preserve growth and towns");
+        bool destinations = true;
+        int entrances = 0;
+        for (const auto* site : transport.level_.Graph().Query<TownSiteActor>())
+        {
+            if (site->bossRegion >= 0)
+            {
+                const auto* town = transport.level_.Graph().Get<TownActor>(site->Parent());
+                destinations &= town && town->index == BossArenas[site->bossRegion].village;
+                ++entrances;
+            }
+        }
+        ok &= require(destinations && entrances == 3,
+                      "three persistent boss entrances belong to distinct destination villages");
+    }
     {
         PrototypeWorld world(2026), same(2026);
         bool safe = true, deterministic = true;
@@ -3262,6 +3420,19 @@ void PrototypeWorld::PreviewArena(int region, bool released)
     cameraLag_ = {};
 }
 
+void PrototypeWorld::PreviewVillage(int village, bool menu)
+{
+    TravelToVillage(village);
+    // Frame the central square while retaining the portal in view.
+    Move(0, 120);
+    if (menu)
+    {
+        Move(0, -120);
+        OpenVillagePortal();
+    }
+    cameraLag_ = {};
+}
+
 void PrototypeWorld::PreviewExpedition()
 {
     auto& story = level_.society.story;
@@ -3635,6 +3806,13 @@ void PrototypeWorld::Draw(const LampActor& actor)
 {
     auto& r = *activeRenderer_;
     auto p = actor.Position();
+    Location location = player_;
+    location.x += p.x;
+    location.y += p.y;
+    location.Normalize();
+    int village = VillageIndex(location.cx, location.cy);
+    const auto& light = VillageLayouts().at(village < 0 ? 0 : village).light;
+    auto glow = Color(light[0], light[1], light[2], .65f);
     if (art_)
     {
         auto screen = Project(p.x, p.y);
@@ -3644,14 +3822,14 @@ void PrototypeWorld::Draw(const LampActor& actor)
             return;
         }
         art_->Static(r, "structure", 5, screen, 24, 18, zoom_);
-        r.Glow({screen.x, screen.y - 80 * zoom_}, 28 * zoom_, Color(87, 218, 190, .45f));
+        r.Glow({screen.x, screen.y - 80 * zoom_}, 38 * zoom_, glow);
         return;
     }
     Point a = Project(p.x, p.y), b = Project(p.x, p.y, 95), c{b.x + 24 * zoom_, b.y};
     r.Ellipse(a, 43 * zoom_, 15 * zoom_, Color(79, 199, 177, .09f));
     r.Line(a, b, 3 * zoom_, Color(69, 90, 100));
     r.Line(b, c, 3 * zoom_, Color(114, 148, 146));
-    r.Glow(c, 65 * zoom_, Color(87, 218, 190, .9f));
+    r.Glow(c, 65 * zoom_, glow);
     r.Line(c, {c.x - 13 * zoom_, c.y}, 3 * zoom_, Emissive(Color(183, 251, 215), 5));
 }
 
@@ -3675,11 +3853,37 @@ void PrototypeWorld::Draw(const NatureActor& actor)
 void PrototypeWorld::Draw(const RainActor&)
 {
     auto& r = *activeRenderer_;
-    for (int i = 0; i < 145; ++i)
+    int village = VillageIndex(player_.cx, player_.cy);
+    bool rain = village <= 0;
+    const auto& theme = VillageLayouts().at(village < 0 ? 0 : village);
+    if (village >= 0)
+    {
+        auto tint = Color(theme.light[0], theme.light[1], theme.light[2], .035f);
+        r.Rect(0, 0, float(r.Width()), float(r.Height()), tint);
+    }
+    if (village == 2 || village == 6)
+    {
+        for (int i = 0; i < 3; ++i)
+        {
+            float x = std::fmod(time_ * 13 + i * r.Width() * .45f, r.Width() * 1.4f);
+            r.Ellipse({x, r.Height() * (.35f + i * .22f)}, r.Width() * .55f, 48 * zoom_,
+                      Color(theme.light[0], theme.light[1], theme.light[2], .055f));
+        }
+    }
+    for (int i = 0; i < (rain ? 145 : 36); ++i)
     {
         float x = std::fmod(float(Mix(i) % 10000) + time_ * 42, float(r.Width()));
-        float y = std::fmod(float(Mix(i + 150) % 10000) + time_ * 380, float(r.Height()));
-        r.Line({x, y}, {x - 5, y + 16}, 1, Color(117, 155, 171, .16f));
+        float y = std::fmod(float(Mix(i + 150) % 10000) + time_ * (rain ? 380 : 17),
+                            float(r.Height()));
+        if (rain)
+        {
+            r.Line({x, y}, {x - 5, y + 16}, 1, Color(117, 155, 171, .16f));
+        }
+        else
+        {
+            r.Ellipse({x + std::sin(time_ + i) * 9, y}, 1.5f, 1.5f,
+                      Color(theme.light[0], theme.light[1], theme.light[2], .35f));
+        }
     }
 }
 

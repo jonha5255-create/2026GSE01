@@ -417,6 +417,22 @@ void PrototypeWorld::Draw(const TownSiteActor& site)
         return;
     }
     float z = zoom_;
+    if (site.site == TownSite::VillagePortal)
+    {
+        auto cyan = Color(112, 235, 255);
+        Ring(r, site.Position().x, site.Position().y, 34, Color(112, 235, 255, .75f), 2.5f);
+        r.Glow({p.x, p.y - 24 * z}, 48 * z, Color(107, 202, 255, .65f));
+        for (int i = 0; i < 28; ++i)
+        {
+            float a = i * 6.2831853f / 28, b = (i + 1) * 6.2831853f / 28;
+            r.Line({p.x + std::cos(a) * 22 * z, p.y - 30 * z + std::sin(a) * 33 * z},
+                   {p.x + std::cos(b) * 22 * z, p.y - 30 * z + std::sin(b) * 33 * z},
+                   3 * z, cyan);
+        }
+        r.Text(p.x - 45 * z, p.y - 78 * z, "마을 이동 포탈", cyan, .65f * z);
+        r.Text(p.x - 33 * z, p.y + 12 * z, "E 목적지 선택", Color(234, 247, 255), .57f * z);
+        return;
+    }
     Ink ink = site.site == TownSite::Shrine   ? Color(179, 118, 231)
               : site.site == TownSite::Clinic ? Color(114, 223, 171)
                                               : Color(235, 185, 107);
@@ -484,8 +500,10 @@ void PrototypeWorld::LivingHud(PrototypeRenderer& r)
     Ink muted = Color(148, 167, 181), gold = Color(242, 195, 110);
     Ink cyan = Color(104, 227, 196), red = Color(241, 112, 132);
     r.Rect(0, 0, w, 91, panel);
-    r.Text(24, 10, "MAP 01 / 뒤틀린 상업지구", muted, .67f);
-    r.Text(24, 33, "잔명 마을", white, 1.4f);
+    int village = VillageIndex(player_.cx, player_.cy);
+    r.Text(24, 10, village < 0 ? "마을 밖 / 뒤틀린 폐허"
+                              : VillageLayouts()[village].mood, muted, .58f);
+    r.Text(24, 33, village < 0 ? "이름 없는 거리" : VillageLayouts()[village].name, white, 1.4f);
     r.Text(260, 16, "윤서진  LV." + std::to_string(player.level), cyan, .8f);
     r.Rect(260, 49, 205, 9, Color(49, 29, 43));
     r.Rect(260, 49, 205 * player.health / player.MaximumHealth(), 9, red);
@@ -600,8 +618,8 @@ void PrototypeWorld::LivingHud(PrototypeRenderer& r)
         r.Text(34, 435, names[next], white, .58f);
         r.Text(34,
                459,
-               "청크 " + std::to_string(cx) + "," + std::to_string(cy) + " 남쪽 / "
-                   + std::to_string(int(std::min(999999.0, std::hypot(dx, dy)))) + "m / E 진입",
+               std::string(VillageLayouts()[BossArenas[next].village].name)
+                   + " / " + std::to_string(int(std::min(999999.0, std::hypot(dx, dy)))) + "m / E 진입",
                cyan,
                .53f);
     }
@@ -729,7 +747,14 @@ void PrototypeWorld::LivingHud(PrototypeRenderer& r)
         Point p = mini(site->Position());
         if (inside(p))
         {
-            r.Rect(p.x - 3, p.y - 3, 6, 6, gold);
+            if (site->site == TownSite::VillagePortal)
+            {
+                r.Ellipse(p, 5, 5, cyan);
+            }
+            else
+            {
+                r.Rect(p.x - 3, p.y - 3, 6, 6, gold);
+            }
         }
     }
     for (auto* npc : level_.Graph().Query<NpcActor>())
@@ -772,7 +797,7 @@ void PrototypeWorld::LivingHud(PrototypeRenderer& r)
         }
     }
     r.Line({mx, my - 8}, {mx, my - 4}, 2, cyan);
-    r.Text(mapLeft, mapBottom + 11, "흰색: 나 / 금색: 목표·보스 / 분홍: 괴물", muted, .52f);
+    r.Text(mapLeft, mapBottom + 11, "흰색: 나 / 청록: 포탈 / 금색: 목표 / 분홍: 괴물", muted, .48f);
     if (goal && !mapExpanded_ && level_.state != RunState::Lost)
     {
         Point world = Project(goal->Position().x, goal->Position().y);
@@ -860,6 +885,43 @@ void PrototypeWorld::LivingHud(PrototypeRenderer& r)
         r.Rect(w * .5f - 210, h * .45f - 35, 420, 80, panel);
         r.Text(w * .5f - 185, h * .45f - 20, "쓰러졌습니다 / R로 다시 도전", red, 1);
         r.Text(w * .5f - 185, h * .45f + 13, "주민들의 생활은 계속됩니다.", white, .7f);
+    }
+    r.SetScale(1);
+}
+
+void PrototypeWorld::DrawTravelMenu(PrototypeRenderer& r)
+{
+    float scale = std::min(1.f, zoom_);
+    r.SetScale(scale);
+    float w = r.Width() / scale, h = r.Height() / scale;
+    float left = w * .5f - 310, top = h * .5f - 273;
+    r.Rect(0, 0, w, h, Color(3, 9, 17, .78f));
+    r.Rect(left, top, 620, 546, Color(13, 25, 38, .99f));
+    r.Text(left + 24, top + 22, "마을 이동", Color(143, 232, 255), 1.15f);
+    r.Text(left + 24, top + 58, "W/S 선택 · E/Enter 이동 · 1~7 바로 이동 · ESC 닫기",
+           Color(204, 221, 234), .62f);
+    const auto& villages = VillageLayouts();
+    for (int i = 0; i < int(villages.size()); ++i)
+    {
+        float y = top + 102 + i * 57;
+        if (portalDestination_ == i)
+        {
+            r.Rect(left + 14, y - 7, 592, 52, Color(33, 70, 85));
+        }
+        std::string name = std::to_string(i + 1) + "  " + villages[i].name;
+        if (i == portalTown_)
+        {
+            name += "  (현재 마을)";
+        }
+        for (const auto& arena : BossArenas)
+        {
+            if (arena.village == i)
+            {
+                name += "  / " + std::string(arena.name);
+            }
+        }
+        r.Text(left + 26, y, name, Color(234, 245, 249), .78f);
+        r.Text(left + 48, y + 23, villages[i].mood, Color(159, 191, 205), .58f);
     }
     r.SetScale(1);
 }

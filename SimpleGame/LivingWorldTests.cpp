@@ -156,7 +156,7 @@ bool LivingWorld::SelfTest()
     sim.Initialize(level.Graph(), 2026);
     auto context = level.Context(clear);
     auto citizens = level.Graph().Query<NpcActor>();
-    check(citizens.size() == 213 && level.Graph().Query<TownSiteActor>().size() == 21
+    check(citizens.size() == 213 && level.Graph().Query<TownSiteActor>().size() == 31
               && level.Graph().Query<TownActor>().size() == 7,
           "living world spawns bounded citizens and town facilities as actors");
     {

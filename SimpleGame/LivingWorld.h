@@ -40,7 +40,8 @@ enum class TownSite
     Relay,
     Signal,
     Station,
-    ArenaGate
+    ArenaGate,
+    VillagePortal
 };
 
 struct StoryProgress
@@ -124,6 +125,7 @@ class TownSiteActor : public Actor
 
     TownSite site;
     int bossRegion = -1;
+    int villageIndex = -1;
 };
 
 class NpcActor : public Actor
