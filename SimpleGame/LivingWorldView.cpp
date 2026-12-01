@@ -406,6 +406,10 @@ void PrototypeWorld::Draw(const NpcActor& npc)
            .43f * z);
     r.Rect(p.x - 17 * z, barY, 34 * z, 3 * z, Color(31, 31, 42));
     r.Rect(p.x - 17 * z, barY, 34 * z * npc.health / npc.maximumHealth, 3 * z, color);
+    if (npc.job == NpcJob::Merchant && Length(npc.Position()) < 72)
+    {
+        r.Text(p.x - 22 * z, p.y + 10 * z, "E 상점", Color(244, 219, 147), .58f * z);
+    }
 }
 
 void PrototypeWorld::Draw(const TownSiteActor& site)
@@ -876,7 +880,7 @@ void PrototypeWorld::LivingHud(PrototypeRenderer& r)
            .63f);
     r.Text(22,
            h - 18,
-           "1 검   2 원거리   3 클로 / 동행 상태로 교체   TAB 주민 목록   C 사거리   H 후처리   "
+           "I 인벤토리   1 검   2 원거리   3 클로   TAB 주민 목록   C 사거리   H 후처리   "
            "ESC 종료",
            cyan,
            .57f);
@@ -922,6 +926,116 @@ void PrototypeWorld::DrawTravelMenu(PrototypeRenderer& r)
         }
         r.Text(left + 26, y, name, Color(234, 245, 249), .78f);
         r.Text(left + 48, y + 23, villages[i].mood, Color(159, 191, 205), .58f);
+    }
+    r.SetScale(1);
+}
+
+void PrototypeWorld::DrawItemPanel(PrototypeRenderer& r)
+{
+    float scale = std::min(1.f, std::min(r.Width() / 1280.f, r.Height() / 800.f));
+    r.SetScale(scale);
+    float w = r.Width() / scale, h = r.Height() / scale;
+    float left = w * .5f - 380, top = h * .5f - 284;
+    auto white = Color(235, 244, 247), muted = Color(158, 182, 197);
+    auto cyan = Color(113, 226, 236), gold = Color(246, 207, 132);
+    auto panel = Color(13, 24, 35, .99f), card = Color(25, 41, 53);
+    const auto& sim = level_.society;
+    const auto& hero = level_.Player();
+    r.Rect(0, 0, w, h, Color(3, 8, 14, .76f));
+    r.Rect(left, top, 760, 568, panel);
+    r.Rect(left + 676, top + 16, 66, 37, Color(42, 57, 69));
+    r.Text(left + 686, top + 26, "닫기", white, .66f);
+
+    if (itemPanel_ == ItemPanel::Inventory)
+    {
+        r.Text(left + 24, top + 24, "인벤토리", cyan, 1.15f);
+        r.Text(left + 24, top + 63, std::to_string(sim.gold) + "전   |   "
+                   + std::string(hero.YokaiName()) + "  무기 강화 +" + std::to_string(hero.weaponRank),
+               gold, .76f);
+        r.Rect(left + 20, top + 108, 720, 72, card);
+        r.Ellipse({left + 53, top + 143}, 13, 19, Color(97, 203, 207));
+        r.Text(left + 83, top + 121, "잔향석  " + std::to_string(sim.goods) + "개", white, .94f);
+        r.Text(left + 83, top + 151, "상인이 1개당 " + std::to_string(LivingWorld::StonePrice)
+                   + "전에 매입합니다.", muted, .66f);
+
+        const char* relicNames[] = {"핏빛 인장", "독안개 심장", "석정 핵"};
+        for (int i = 0; i < 3; ++i)
+        {
+            float x = left + 20 + i * 242.f;
+            bool owned = (sim.bossRelics & (1u << i)) != 0;
+            r.Rect(x, top + 196, 236, 78, card);
+            r.Text(x + 14, top + 208, relicNames[i], owned ? gold : muted, .8f);
+            r.Text(x + 14, top + 242, owned ? "보유 1개" : "미획득", owned ? cyan : muted, .64f);
+        }
+        r.Text(left + 24, top + 292, "퀘스트 소지품", cyan, .75f);
+        r.Text(left + 24, top + 322,
+               std::string("하린의 학생증  ") + (sim.story.hasHarinStudentCard ? "보유" : "미획득")
+                   + "    /    하린의 기억  " + (sim.story.echoRecovered ? "보유" : "미획득"),
+               white, .71f);
+        r.Text(left + 24, top + 365, "함께 성장하는 요괴", cyan, .75f);
+        const char* yokai[] = {"묵 / 검", "영혼총", "쌍클로"};
+        for (int i = 0; i < 3; ++i)
+        {
+            const auto& growth = hero.yokaiGrowth[i];
+            float x = left + 20 + i * 242.f;
+            r.Rect(x, top + 393, 236, 81, card);
+            r.Text(x + 14, top + 404, std::string(yokai[i]) + "  LV." + std::to_string(growth.level),
+                   int(hero.yokai) == i ? gold : white, .76f);
+            r.Text(x + 14, top + 438, "경험치 " + std::to_string(growth.experience)
+                       + (growth.level == 10 ? " / 최대 레벨"
+                                            : " / " + std::to_string(30 + growth.level * 20)),
+                   muted, .63f);
+        }
+        r.Text(left + 24, top + 494, "체력 " + std::to_string(int(hero.health)) + "/"
+                   + std::to_string(int(hero.MaximumHealth()))
+                   + "   자석 효과 " + std::to_string(int(std::ceil(hero.magnetTime))) + "초",
+               muted, .68f);
+        r.Text(left + 24, top + 536, "I / ESC 닫기", muted, .64f);
+    }
+    else
+    {
+        auto* merchant = sim.Merchant(level_.Graph(), sim.shopMerchant);
+        r.Text(left + 24, top + 24, merchant ? merchant->Name() + "의 상점" : "거래 종료",
+               cyan, 1.05f);
+        r.Text(left + 24, top + 63, "소지금 " + std::to_string(sim.gold)
+                   + "전   잔향석 " + std::to_string(sim.goods) + "개", gold, .76f);
+        if (merchant)
+        {
+            r.Rect(left + 20, top + 108, 720, 128, card);
+            r.Text(left + 36, top + 125, "회복 재료", white, 1.f);
+            r.Text(left + 36, top + 160, "체력 +" + std::to_string(LivingWorld::HealAmount)
+                       + " / 구매 즉시 사용", muted, .73f);
+            r.Text(left + 36, top + 199, "가격 " + std::to_string(LivingWorld::HealPrice)
+                       + "전    재고 " + std::to_string(merchant->goods) + "개", gold, .77f);
+            bool canBuy = merchant->goods > 0 && sim.gold >= LivingWorld::HealPrice
+                          && hero.health < hero.MaximumHealth();
+            r.Rect(left + 540, top + 178, 180, 40,
+                   canBuy ? Color(40, 99, 96) : Color(50, 58, 65));
+            r.Text(left + 558, top + 191,
+                   merchant->goods <= 0 ? "품절"
+                   : sim.gold < LivingWorld::HealPrice ? "소지금 부족"
+                   : hero.health >= hero.MaximumHealth() ? "체력 가득"
+                                                         : "Y 구매",
+                   white, .7f);
+
+            r.Rect(left + 20, top + 263, 720, 128, card);
+            r.Text(left + 36, top + 280, "잔향석 매입", white, 1.f);
+            r.Text(left + 36, top + 315, "내 소지품에서 잔향석 1개 판매", muted, .73f);
+            r.Text(left + 36, top + 354, "매입가 " + std::to_string(LivingWorld::StonePrice)
+                       + "전    상인 자금 " + std::to_string(merchant->gold) + "전", gold, .77f);
+            bool canSell = sim.goods > 0 && merchant->gold >= LivingWorld::StonePrice;
+            r.Rect(left + 540, top + 333, 180, 40,
+                   canSell ? Color(104, 80, 42) : Color(50, 58, 65));
+            r.Text(left + 558, top + 346,
+                   sim.goods <= 0 ? "잔향석 없음"
+                   : merchant->gold < LivingWorld::StonePrice ? "상인 자금 부족" : "T 판매",
+                   white, .7f);
+            r.Text(left + 24, top + 417, "체력 " + std::to_string(int(hero.health)) + "/"
+                       + std::to_string(int(hero.MaximumHealth())), cyan, .74f);
+            r.Text(left + 24, top + 454, sim.dialogue, white, .62f);
+        }
+        r.Text(left + 24, top + 536, "버튼 클릭 / Y 구매 / T 판매    I 소지품    E / ESC 닫기",
+               muted, .63f);
     }
     r.SetScale(1);
 }

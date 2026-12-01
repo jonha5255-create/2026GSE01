@@ -29,6 +29,8 @@ class PrototypeWorld : private ActorRenderContext
     int ProgressCheckpoint() const;
     bool TravelMenuOpen() const { return portalTown_ >= 0; }
     bool CloseTravelMenu();
+    bool MenuOpen() const { return TravelMenuOpen() || itemPanel_ != ItemPanel::None; }
+    bool CloseMenu();
     uint32_t Seed() const { return seed_; }
     void Draw(PrototypeRenderer& r);
     void DrawUI(PrototypeRenderer& r);
@@ -42,6 +44,7 @@ class PrototypeWorld : private ActorRenderContext
     void PreviewRuins();
     void PreviewArena(int region, bool released = false);
     void PreviewVillage(int village, bool menu = false);
+    void PreviewInventory(bool shop);
 
   private:
     using Coord = std::pair<int64_t, int64_t>;
@@ -55,6 +58,9 @@ class PrototypeWorld : private ActorRenderContext
     bool OpenVillagePortal();
     void TravelToVillage(int village);
     void DrawTravelMenu(PrototypeRenderer& r);
+    void DrawItemPanel(PrototypeRenderer& r);
+    void TradeFromPanel(bool buy);
+    void ClickItemPanel(int x, int y, int width, int height);
     void EnterBossRoom(int region);
     void LeaveBossRoom(bool defeated);
     void DrawBossRoom(PrototypeRenderer& r);
@@ -127,6 +133,8 @@ class PrototypeWorld : private ActorRenderContext
     bool keys_[256] = {};
     bool mapExpanded_ = false;
     int portalTown_ = -1, portalDestination_ = 0;
+    enum class ItemPanel { None, Inventory, Shop };
+    ItemPanel itemPanel_ = ItemPanel::None;
     bool distortion_ = true, memory_ = false, debug_ = false;
     float time_ = 0, zoom_ = 1;
     Point center_{640, 400}, cameraLag_{0, 0};

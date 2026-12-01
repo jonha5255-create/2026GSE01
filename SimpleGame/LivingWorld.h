@@ -211,7 +211,9 @@ class LivingWorld
     void Tick(float dt, GameplayContext& context);
     void UpdateNpc(NpcActor& npc, float dt, GameplayContext& context);
     bool Interact(GameplayContext& context);
-    void PlayerTrade(bool buy, GameplayContext& context);
+    void PlayerTrade(bool buy, GameplayContext& context, ActorId selected = NoActor);
+    NpcActor* Merchant(const SceneGraph& graph, ActorId selected = NoActor) const;
+    static constexpr int HealPrice = 15, StonePrice = 8, HealAmount = 40;
     void PlayerStrike(bool human,
                       GameplayContext& context,
                       ActorId selected = NoActor,
@@ -247,6 +249,7 @@ class LivingWorld
 
     ActorId town = NoActor;
     ActorId guardian = NoActor;
+    ActorId shopMerchant = NoActor;
     ActorId arenaBoss = NoActor;
     bool arenaCleared = false;
     unsigned bossRelics = 0;

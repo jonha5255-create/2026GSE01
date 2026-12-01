@@ -10,10 +10,15 @@
 #include "Dependencies/AssetImport/json.hpp"
 #pragma warning(pop)
 
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
+    StoryProgress, homeInvestigated, hasHarinStudentCard, metRecorder, mukContracted,
+    mukSync, hunted, reported, relayAligned, signalDecoded, gateOpened, guardianDefeated,
+    echoRecovered, weaponAwakened, caseClosed, suppliesDelivered, harinRescued)
+
 namespace
 {
     using Json = nlohmann::json;
-    constexpr int SaveVersion = 2;
+    constexpr int SaveVersion = 3;
 
     int ReadInt(const Json& object, const char* key, int low, int high)
     {
@@ -41,6 +46,13 @@ void PrototypeWorld::SaveGame(const std::filesystem::path& path) const
         growth.push_back({{"level", yokai.level}, {"experience", yokai.experience}});
     }
     Json save = {{"version", SaveVersion}, {"growth", growth}};
+    if (level_.society.enabled)
+    {
+        const auto& campaign = level_.society;
+        save["campaign"] = {{"story", campaign.story}, {"bossRelics", campaign.bossRelics},
+                            {"bossRelicReward", campaign.bossRelicReward},
+                            {"gold", campaign.gold}, {"goods", campaign.goods}};
+    }
 
     std::filesystem::create_directories(path.parent_path());
     auto pending = path;
@@ -73,7 +85,6 @@ std::unique_ptr<PrototypeWorld> PrototypeWorld::LoadGame(const std::filesystem::
     int version = ReadInt(save, "version", 1, SaveVersion);
     auto world = std::make_unique<PrototypeWorld>(seed, living);
     auto& player = world->level_.Player();
-    // Older files contribute companion growth only.
     const auto& growth = version == 1 ? save.at("player").at("growth") : save.at("growth");
     if (!growth.is_array() || growth.size() != player.yokaiGrowth.size())
     {
@@ -85,6 +96,33 @@ std::unique_ptr<PrototypeWorld> PrototypeWorld::LoadGame(const std::filesystem::
         yokai.level = ReadInt(growth[i], "level", 1, 10);
         yokai.experience = ReadInt(growth[i], "experience", 0,
                                    yokai.level == 10 ? 0 : 29 + yokai.level * 20);
+    }
+    if (living && save.contains("campaign"))
+    {
+        const auto& stored = save.at("campaign");
+        auto& campaign = world->level_.society;
+        campaign.story = stored.at("story").get<StoryProgress>();
+        const Json story = campaign.story;
+        ReadInt(story, "mukSync", 0, 100);
+        ReadInt(story, "hunted", 0, INT_MAX);
+        ReadInt(story, "suppliesDelivered", 0, 2);
+        if (stored.contains("bossRelics"))
+        {
+            campaign.bossRelics = unsigned(ReadInt(stored, "bossRelics", 0, 7));
+        }
+        campaign.bossRelicReward = stored.value("bossRelicReward", false);
+        if (stored.contains("gold"))
+        {
+            campaign.gold = ReadInt(stored, "gold", 0, INT_MAX);
+        }
+        if (stored.contains("goods"))
+        {
+            campaign.goods = ReadInt(stored, "goods", 0, INT_MAX);
+        }
+        // Recreate encounter actors rather than serializing session actor IDs.
+        campaign.RestoreGuardian(world->level_.Graph());
+        player.weaponRank = campaign.story.weaponAwakened ? 1 : 0;
+        campaign.dialogue = "퀘스트를 이어갑니다. " + campaign.Objective();
     }
     return world;
 }

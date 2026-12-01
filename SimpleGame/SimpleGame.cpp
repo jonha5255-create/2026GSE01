@@ -155,7 +155,7 @@ namespace
     {
         if (key == 27)
         {
-            if (world && world->CloseTravelMenu())
+            if (world && world->CloseMenu())
             {
                 return;
             }
@@ -166,7 +166,7 @@ namespace
         {
             key += 32;
         }
-        if (world && !assetGallery && world->TravelMenuOpen())
+        if (world && !assetGallery && world->MenuOpen())
         {
             world->Key(key, true);
             return;
@@ -881,7 +881,7 @@ int main(int argc, char** argv)
                 if (std::filesystem::exists(savePath))
                 {
                     world = PrototypeWorld::LoadGame(savePath, !legacy, seed);
-                    std::cout << "[SAVE] Companion growth loaded; starting a new campaign.\n";
+                    std::cout << "[SAVE] Companion growth and quest progress loaded.\n";
                 }
             }
             catch (const std::exception& error)
@@ -1080,6 +1080,12 @@ int main(int argc, char** argv)
             }
             world->PreviewVillage(6, true);
             ok = Snapshot(L"village-portal-menu.bmp") && ok;
+            for (bool shop : {false, true})
+            {
+                world = std::make_unique<PrototypeWorld>(2026);
+                world->PreviewInventory(shop);
+                ok = Snapshot(shop ? L"merchant-shop.bmp" : L"inventory-panel.bmp") && ok;
+            }
             world = std::move(savedWorld);
         }
         for (int form = 0; form < 3; ++form)

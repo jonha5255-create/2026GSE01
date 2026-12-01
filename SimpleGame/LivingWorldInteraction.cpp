@@ -210,6 +210,7 @@ void LivingWorld::SpawnArenaBoss(SceneGraph& graph, ActorId parent, int region)
 
 bool LivingWorld::Interact(GameplayContext& context)
 {
+    shopMerchant = NoActor;
     if (context.state == RunState::Lost)
     {
         dialogue = "쓰러졌습니다. R을 눌러 다시 도전하세요.";
@@ -236,6 +237,17 @@ bool LivingWorld::Interact(GameplayContext& context)
             nearest = site;
         }
     }
+    // Nearby merchants take priority over ordinary facilities, while quest targets remain first.
+    if (!nearest || nearest != questSite)
+    {
+        auto* merchant = Merchant(context.scene);
+        if (merchant && Length(merchant->Position()) < distance)
+        {
+            shopMerchant = merchant->Id();
+            dialogue = merchant->Name() + ": 회복 재료를 팔고 잔향석을 삽니다.";
+            return true;
+        }
+    }
     if (!nearest)
     {
         NpcActor* speaker = nullptr;
@@ -250,6 +262,12 @@ bool LivingWorld::Interact(GameplayContext& context)
         }
         if (speaker)
         {
+            if (speaker->job == NpcJob::Merchant)
+            {
+                shopMerchant = speaker->Id();
+                dialogue = speaker->Name() + ": 회복 재료를 팔고 잔향석을 삽니다.";
+                return true;
+            }
             dialogue = speaker->Name() + ": 나는 " + JobName(speaker->job) + ". 지금은 "
                        + ActionName(speaker->action) + " 중이야. 가진 돈은 "
                        + std::to_string(speaker->gold) + "전, 깨달음은 "
@@ -268,9 +286,15 @@ bool LivingWorld::Interact(GameplayContext& context)
     }
     else if (nearest->site == TownSite::Market)
     {
-        dialogue =
-            "시장: T로 잔향석 1개 판매(8전), Y로 회복 재료 구입(15전). 상인의 재고와 자금이 "
-            "필요합니다.";
+        if (auto* merchant = Merchant(context.scene))
+        {
+            shopMerchant = merchant->Id();
+            dialogue = merchant->Name() + ": 재고와 가격을 확인하세요.";
+        }
+        else
+        {
+            dialogue = "시장에 거래 가능한 상인이 없습니다. 가까운 상인에게 E로 말을 걸어보세요.";
+        }
     }
     else if (nearest->site == TownSite::Clinic)
     {
@@ -328,7 +352,24 @@ bool LivingWorld::Interact(GameplayContext& context)
     return true;
 }
 
-void LivingWorld::PlayerTrade(bool buy, GameplayContext& context)
+NpcActor* LivingWorld::Merchant(const SceneGraph& graph, ActorId selected) const
+{
+    NpcActor* result = nullptr;
+    float distance = 110.f;
+    for (auto* npc : graph.Query<NpcActor>())
+    {
+        float candidate = Length(npc->Position());
+        if ((selected == NoActor || selected == npc->Id()) && npc->job == NpcJob::Merchant
+            && Alive(*npc) && candidate <= distance)
+        {
+            result = npc;
+            distance = candidate;
+        }
+    }
+    return result;
+}
+
+void LivingWorld::PlayerTrade(bool buy, GameplayContext& context, ActorId selected)
 {
     if (context.state == RunState::Lost)
     {
@@ -339,32 +380,33 @@ void LivingWorld::PlayerTrade(bool buy, GameplayContext& context)
     {
         nearMarket |= site->site == TownSite::Market && Length(site->Position()) <= 100;
     }
-    if (!nearMarket)
+    if (!nearMarket && selected == NoActor)
     {
         dialogue = "거래는 각 마을 시장 근처에서 가능합니다.";
         return;
     }
     for (auto* npc : context.scene.Query<NpcActor>())
     {
-        if (npc->job != NpcJob::Merchant || !Alive(*npc) || Length(npc->Position()) > 110)
+        if ((selected != NoActor && npc->Id() != selected) || npc->job != NpcJob::Merchant
+            || !Alive(*npc) || Length(npc->Position()) > 110)
         {
             continue;
         }
-        if (buy && gold >= 15 && npc->goods > 0
+        if (buy && gold >= HealPrice && npc->goods > 0
             && context.player.health < context.player.MaximumHealth())
         {
-            gold -= 15;
-            npc->gold += 15;
+            gold -= HealPrice;
+            npc->gold += HealPrice;
             --npc->goods;
             context.player.health =
-                std::min(context.player.MaximumHealth(), context.player.health + 40);
+                std::min(context.player.MaximumHealth(), context.player.health + HealAmount);
         }
-        else if (!buy && goods > 0 && npc->gold >= 8)
+        else if (!buy && goods > 0 && npc->gold >= StonePrice)
         {
             --goods;
             ++npc->goods;
-            gold += 8;
-            npc->gold -= 8;
+            gold += StonePrice;
+            npc->gold -= StonePrice;
         }
         else
         {

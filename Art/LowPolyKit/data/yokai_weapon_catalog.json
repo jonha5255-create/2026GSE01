@@ -714,7 +714,13 @@
             "SM_YK_03_Soryeong_Companion_P03": [
               "SM_YK_03_Soryeong_Companion_P03"
             ]
-          }
+          },
+          "rig": "RIG_Soryeong_Companion",
+          "animations": [
+            "Soryeong_Companion_Idle",
+            "Soryeong_Companion_Greet",
+            "Soryeong_Companion_SkillCast"
+          ]
         },
         "Weapon": {
           "parts": [
@@ -842,7 +848,8 @@
             ]
           }
         }
-      }
+      },
+      "polish_revision": 2
     },
     {
       "index": 4,
@@ -941,7 +948,13 @@
             "SM_YK_04_Mes_Companion_P03": [
               "SM_YK_04_Mes_Companion_P03"
             ]
-          }
+          },
+          "rig": "RIG_Mes_Companion",
+          "animations": [
+            "Mes_Companion_Idle",
+            "Mes_Companion_Greet",
+            "Mes_Companion_SkillCast"
+          ]
         },
         "Weapon": {
           "parts": [
@@ -1065,7 +1078,8 @@
             ]
           }
         }
-      }
+      },
+      "polish_revision": 2
     }
   ],
   "meshes": [

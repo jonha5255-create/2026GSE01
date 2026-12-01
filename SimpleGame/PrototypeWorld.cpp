@@ -453,6 +453,10 @@ bool PrototypeWorld::Walkable(float x, float y, float radius) const
 
 void PrototypeWorld::Move(float dx, float dy)
 {
+    if (MenuOpen())
+    {
+        return;
+    }
     if (overworld_)
     {
         if (Walkable(dx, 0, 12))
@@ -569,6 +573,57 @@ bool PrototypeWorld::CloseTravelMenu()
     return true;
 }
 
+bool PrototypeWorld::CloseMenu()
+{
+    bool closed = CloseTravelMenu();
+    if (itemPanel_ != ItemPanel::None)
+    {
+        itemPanel_ = ItemPanel::None;
+        level_.society.shopMerchant = NoActor;
+        std::fill(std::begin(keys_), std::end(keys_), false);
+        closed = true;
+    }
+    return closed;
+}
+
+void PrototypeWorld::TradeFromPanel(bool buy)
+{
+    auto& society = level_.society;
+    if (itemPanel_ != ItemPanel::Shop || society.shopMerchant == NoActor)
+    {
+        return;
+    }
+    auto context = level_.Context(
+        [&](float x, float y, float radius) { return Walkable(x, y, radius); });
+    society.PlayerTrade(buy, context, society.shopMerchant);
+}
+
+void PrototypeWorld::ClickItemPanel(int x, int y, int width, int height)
+{
+    float scale = std::min(1.f, std::min(width / 1280.f, height / 800.f));
+    if (scale <= 0)
+    {
+        return;
+    }
+    float px = x / scale, py = y / scale;
+    float left = width / scale * .5f - 380, top = height / scale * .5f - 284;
+    if (px >= left + 676 && px <= left + 742 && py >= top + 16 && py <= top + 53)
+    {
+        CloseMenu();
+    }
+    else if (itemPanel_ == ItemPanel::Shop && px >= left + 540 && px <= left + 720)
+    {
+        if (py >= top + 178 && py <= top + 218)
+        {
+            TradeFromPanel(true);
+        }
+        else if (py >= top + 333 && py <= top + 373)
+        {
+            TradeFromPanel(false);
+        }
+    }
+}
+
 void PrototypeWorld::TravelToVillage(int village)
 {
     if (overworld_ || level_.state == RunState::Lost)
@@ -652,6 +707,15 @@ int PrototypeWorld::ProgressCheckpoint() const
     {
         levels = levels * 11 + growth.level;
     }
+    if (level_.society.enabled)
+    {
+        const auto& campaign = level_.society;
+        // Include counters for partial hunting/supply objectives as well as completed steps.
+        const int progress = campaign.QuestStep() * 64 + int(campaign.bossRelics) * 8
+                             + std::min(campaign.story.hunted, 3)
+                             + campaign.story.suppliesDelivered * 4;
+        levels = levels * 2048 + progress;
+    }
     return levels;
 }
 
@@ -665,6 +729,34 @@ void PrototypeWorld::Key(unsigned char key, bool down)
     keys_[key] = down;
     if (!pressed)
     {
+        return;
+    }
+    if (key == 'i' && !TravelMenuOpen())
+    {
+        const bool wasInventory = itemPanel_ == ItemPanel::Inventory;
+        CloseMenu();
+        itemPanel_ = wasInventory ? ItemPanel::None : ItemPanel::Inventory;
+        std::fill(std::begin(keys_), std::end(keys_), false);
+        mapExpanded_ = false;
+        level_.Player().moveInput = {};
+        level_.Player().recoilVelocity = {};
+        return;
+    }
+    if (itemPanel_ != ItemPanel::None)
+    {
+        keys_[key] = false;
+        if (key == 27 || key == 'e')
+        {
+            CloseMenu();
+        }
+        else if (key == 'y')
+        {
+            TradeFromPanel(true);
+        }
+        else if (key == 't')
+        {
+            TradeFromPanel(false);
+        }
         return;
     }
     if (TravelMenuOpen())
@@ -770,6 +862,14 @@ void PrototypeWorld::Key(unsigned char key, bool down)
             {
                 EnterBossRoom(region);
             }
+            else if (level_.society.shopMerchant != NoActor)
+            {
+                itemPanel_ = ItemPanel::Shop;
+                std::fill(std::begin(keys_), std::end(keys_), false);
+                level_.Player().moveInput = {};
+                level_.Player().recoilVelocity = {};
+                mapExpanded_ = false;
+            }
             return;
         }
         if (overworld_ && key != 'j')
@@ -813,7 +913,7 @@ void PrototypeWorld::Key(unsigned char key, bool down)
 
 void PrototypeWorld::MouseSkill()
 {
-    if (!level_.Player().enabled || mapExpanded_ || TravelMenuOpen())
+    if (!level_.Player().enabled || mapExpanded_ || MenuOpen())
     {
         return;
     }
@@ -827,6 +927,11 @@ void PrototypeWorld::MouseSkill()
 
 void PrototypeWorld::MouseAttack(int x, int y, int width, int height)
 {
+    if (itemPanel_ != ItemPanel::None)
+    {
+        ClickItemPanel(x, y, width, height);
+        return;
+    }
     if (TravelMenuOpen() || mapExpanded_ || width <= 0 || height <= 0 || x < 0 || y < 0 || x >= width || y >= height
         || level_.state == RunState::Lost || level_.state == RunState::Won
         || !level_.Player().enabled || level_.Player().weaponRaise > 0)
@@ -944,7 +1049,7 @@ void PrototypeWorld::Update(float dt)
 {
     dt = std::max(0.f, std::min(dt, .05f));
     time_ += dt;
-    level_.Player().moveInput = TravelMenuOpen() ? FarmPoint{}
+    level_.Player().moveInput = MenuOpen() ? FarmPoint{}
         : FarmPoint{float(keys_['d']) - float(keys_['a']), float(keys_['s']) - float(keys_['w'])};
     level_.Update(
         dt,
@@ -959,7 +1064,13 @@ void PrototypeWorld::Update(float dt)
     float follow = 1 - std::exp(-10 * dt);
     if (level_.state == RunState::Lost)
     {
-        CloseTravelMenu();
+        CloseMenu();
+    }
+    else if (itemPanel_ == ItemPanel::Shop
+             && !level_.society.Merchant(level_.Graph(), level_.society.shopMerchant))
+    {
+        CloseMenu();
+        level_.society.dialogue = "상인이 거래 범위를 벗어났습니다.";
     }
     cameraLag_ = Lerp(cameraLag_, {0, 0}, follow);
     WorldMonitor::Get().Publish(overworld_ ? *overworld_ : level_, player_,
@@ -2517,6 +2628,10 @@ void PrototypeWorld::DrawUI(PrototypeRenderer& r)
 {
     activeRenderer_ = &r;
     level_.Graph().Render(*this, RenderLayer::UI, RenderLayer::UI);
+    if (itemPanel_ != ItemPanel::None)
+    {
+        DrawItemPanel(r);
+    }
     activeRenderer_ = nullptr;
 }
 
@@ -2529,6 +2644,45 @@ bool PrototypeWorld::SelfTest()
     };
     bool ok = LevelOne::SelfTest();
     ok = LivingWorld::SelfTest() && ok;
+    {
+        PrototypeWorld items(2026);
+        items.Key('w', true);
+        items.Key('i', true);
+        items.Key('i', false);
+        auto start = items.player_;
+        items.MouseSkill();
+        items.MouseAttack(640, 400, 1280, 800);
+        items.Update(.04f);
+        bool modal = items.itemPanel_ == ItemPanel::Inventory
+                     && items.player_.x == start.x && items.player_.y == start.y
+                     && !items.keys_['w'];
+        modal &= items.CloseMenu() && !items.MenuOpen();
+        ok &= require(modal, "inventory opens with I and consumes combat and movement input");
+
+        items.PreviewInventory(true);
+        auto& sim = items.level_.society;
+        auto* merchant = sim.Merchant(items.level_.Graph(), sim.shopMerchant);
+        bool opened = merchant && items.itemPanel_ == ItemPanel::Shop;
+        ok &= require(opened, "interacting with a nearby merchant opens their shop away from market");
+        if (opened)
+        {
+            int stock = merchant->goods, cash = merchant->gold;
+            items.ClickItemPanel(900, 310, 1280, 800);
+            bool bought = sim.gold == 65 && merchant->gold == cash + LivingWorld::HealPrice
+                          && merchant->goods == stock - 1 && items.level_.Player().health == 92;
+            items.ClickItemPanel(900, 465, 1280, 800);
+            bool sold = sim.goods == 2 && sim.gold == 73 && merchant->goods == stock
+                        && merchant->gold == cash + LivingWorld::HealPrice - LivingWorld::StonePrice;
+            ok &= require(bought && sold, "shop mouse buttons transfer exact stock money and healing");
+            sim.gold = 0;
+            items.TradeFromPanel(true);
+            bool rejected = merchant->goods == stock && items.level_.Player().health == 92;
+            merchant->health = 0;
+            items.Update(.01f);
+            ok &= require(rejected && !items.MenuOpen(),
+                          "shop rejects insufficient funds and closes when merchant dies");
+        }
+    }
     {
         PrototypeWorld transport(2026);
         transport.Move(0, VillagePortalY);
@@ -3002,20 +3156,30 @@ bool PrototypeWorld::SelfTest()
                           && restoredHero.yokaiGrowth[2].level == 6
                           && restoredHero.yokaiGrowth[2].experience == 30
                           && restored->player_.cx == 0 && restored->player_.x == Location{}.x
-                          && restored->level_.society.QuestStep() == 1
-                          && restored->level_.society.guardian == NoActor,
-                      "relaunch retains companion growth and starts a fresh campaign");
-        // A legacy save must not restore its player stats, quest or location.
+                          && restored->level_.society.QuestStep() == 11
+                          && restored->level_.society.gold == expedition.gold
+                          && restored->level_.society.goods == expedition.goods
+                          && restored->level_.Graph().Get<NpcActor>(restored->level_.society.guardian),
+                      "relaunch restores quest supplies, companion growth and the station guardian");
+        // Legacy campaign saves restore their quest and companion fields.
         {
             std::ofstream legacy(saveTest, std::ios::trunc);
-            legacy << R"({"version":1,"player":{"growth":[{"level":3,"experience":9},{"level":4,"experience":12},{"level":6,"experience":30}],"level":9},"campaign":{"story":{"caseClosed":true}}})";
+            legacy << R"({"version":1,"player":{"growth":[{"level":3,"experience":9},{"level":4,"experience":12},{"level":6,"experience":30}],"level":9},"campaign":{"story":{"homeInvestigated":true}}})";
         }
         restored = LoadGame(saveTest, true, 2027);
         ok &= require(restored->Seed() == 2027 && restored->level_.Player().level == 1
                           && restored->level_.Player().yokaiGrowth[0].level == 3
                           && restored->level_.Player().yokaiGrowth[1].experience == 12
-                          && restored->level_.society.QuestStep() == 1,
-                      "legacy saves migrate only companion growth into the new world");
+                          && restored->level_.society.QuestStep() == 2,
+                      "legacy campaign saves migrate quest progress and companion growth");
+        {
+            std::ofstream growthOnly(saveTest, std::ios::trunc);
+            growthOnly << R"({"version":2,"growth":[{"level":3,"experience":9},{"level":4,"experience":12},{"level":6,"experience":30}]})";
+        }
+        restored = LoadGame(saveTest, true);
+        ok &= require(restored->level_.society.QuestStep() == 1
+                          && restored->level_.Player().yokaiGrowth[2].level == 6,
+                      "growth-only saves remain compatible with quest saving");
 
     }
     catch (const std::exception& error)
@@ -3201,8 +3365,9 @@ bool PrototypeWorld::SelfTest()
                     journey.SaveGame(saveTest);
                     auto loaded = LoadGame(saveTest, true);
                     roomSave = !loaded->overworld_ && loaded->player_.cx == 0
-                               && loaded->level_.society.bossRelics == 0
-                               && loaded->level_.society.QuestStep() == 1
+                               && loaded->level_.society.bossRelics == 1
+                               && loaded->level_.society.QuestStep() == 15
+                               && loaded->level_.Player().weaponRank == 1
                                && loaded->level_.Player().yokaiGrowth[2].level
                                       == journey.level_.Player().yokaiGrowth[2].level;
                 }
@@ -3219,7 +3384,7 @@ bool PrototypeWorld::SelfTest()
     }
     ok &= require(arenasOpened, "boss rooms isolate the scene and E returns to the same entrance");
     ok &= require(patternsWork, "boss trials block overkill at 50 and 15 percent until map devices are solved");
-    ok &= require(roomRecovery && roomSave, "boss defeat allows retry and relaunch starts fresh with companion growth");
+    ok &= require(roomRecovery && roomSave, "boss retry and relaunch preserve quest relics and awakening rewards");
     auto* finalStation = journey.level_.Graph().Get<TownSiteActor>(
         expedition.QuestTarget(journey.level_.Graph()));
     ok &= require(relicsAdvanced && expedition.QuestStep() == 16 && finalStation
@@ -3431,6 +3596,43 @@ void PrototypeWorld::PreviewVillage(int village, bool menu)
         OpenVillagePortal();
     }
     cameraLag_ = {};
+}
+
+void PrototypeWorld::PreviewInventory(bool shop)
+{
+    CloseMenu();
+    auto& sim = level_.society;
+    sim.gold = 80;
+    sim.goods = 3;
+    if (shop)
+    {
+        for (auto* site : level_.Graph().Query<TownSiteActor>())
+        {
+            site->local.x += 10000;
+        }
+        NpcActor* merchant = nullptr;
+        for (auto* npc : level_.Graph().Query<NpcActor>())
+        {
+            auto position = npc->Position();
+            npc->local.x += 10000;
+            if (!merchant && npc->job == NpcJob::Merchant && npc->health > 0)
+            {
+                merchant = npc;
+                npc->local.x += 45 - position.x - 10000;
+                npc->local.y -= position.y;
+                npc->gold = 100;
+                npc->goods = 5;
+            }
+        }
+        level_.Player().health = 52;
+        Key('e', true);
+        Key('e', false);
+    }
+    else
+    {
+        Key('i', true);
+        Key('i', false);
+    }
 }
 
 void PrototypeWorld::PreviewExpedition()
