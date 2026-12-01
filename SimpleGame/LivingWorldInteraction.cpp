@@ -486,7 +486,7 @@ void LivingWorld::PlayerStrike(bool human,
         dialogue = "공격 불가: 대상에게 가까이 다가가세요. 벽 너머는 공격할 수 없습니다.";
         return;
     }
-    if (context.player.weapon && context.player.yokai == YokaiForm::Ranged)
+    if (context.player.weapon && IsRangedYokai(context.player.yokai))
     {
         if (weapon->ShootAt(*target, context))
         {

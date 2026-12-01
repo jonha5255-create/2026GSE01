@@ -469,7 +469,7 @@ namespace
             }
             ok = capture(armed ? L"yokai-weapons.bmp" : L"yokai-companions.bmp") && ok;
         }
-        for (int family = 0; family < 3; ++family)
+        for (int family = 0; family < YokaiCount; ++family)
         {
             for (bool skill : {false, true})
             {
@@ -490,7 +490,7 @@ namespace
                 {
                     ok = item.CastSkill(services) && ok;
                 }
-                else if (family == 1)
+                else if (IsRangedYokai(actor.yokai))
                 {
                     ok = item.ShootAt(target, services) && ok;
                 }
@@ -498,7 +498,7 @@ namespace
                 {
                     item.StartSwing(target.Position());
                 }
-                int steps = skill ? 20 : family == 0 ? 17 : family == 1 ? 3 : 14;
+                int steps = skill ? 20 : family == 0 ? 17 : IsRangedYokai(actor.yokai) ? 3 : 14;
                 for (int i = 0; i < steps; ++i)
                 {
                     tick(scene, services);
@@ -532,7 +532,7 @@ namespace
         }
         std::cout
             << (ok ? "PASS " : "FAIL ")
-            << "three yokai families: four evolution stages, cached meshes, six attack VFX captures\n";
+            << "five yokai families: four evolution stages, cached meshes, ten attack VFX captures\n";
         renderer.Effects() = effects;
         return ok;
     }
@@ -1029,8 +1029,9 @@ int main(int argc, char** argv)
             world->PreviewYokai(YokaiForm::Sword, 9, false);
             ok = Snapshot(L"yokai-evolved-companion.bmp") && ok;
             const wchar_t* skills[] = {
-                L"yokai-sword-skill.bmp", L"yokai-ranged-skill.bmp", L"yokai-claw-skill.bmp"};
-            for (int form = 0; form < 3; ++form)
+                L"yokai-sword-skill.bmp", L"yokai-ranged-skill.bmp", L"yokai-claw-skill.bmp",
+                L"yokai-soryeong-skill.bmp", L"yokai-mes-skill.bmp"};
+            for (int form = 0; form < YokaiCount; ++form)
             {
                 world->PreviewYokai(YokaiForm(form), 9, true);
                 ok = Snapshot(skills[form]) && ok;

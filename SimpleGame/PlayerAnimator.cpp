@@ -25,6 +25,7 @@ namespace Art
         {
             return form == YokaiForm::Sword  ? "NPC_Attack_Sword"
                    : form == YokaiForm::Claw ? "NPC_Attack_Claw"
+                   : form == YokaiForm::Mes ? "NPC_Attack_Scissors"
                                              : "NPC_Attack_DualPistol";
         }
     } // namespace
@@ -115,10 +116,19 @@ namespace Art
                 locomotion_.Mix(model, idle_, run_, moving, {}, false);
             }
             const char* clip = AttackClip(player.yokai);
+            const char* authored = player.yokai == YokaiForm::Soryeong
+                                       ? "Soryeong_AttackPrimary" : "Mes_AttackPrimary";
+            bool custom = int(player.yokai) >= 3 && model.FindClip(authored);
+            if (custom)
+            {
+                clip = authored;
+            }
             armed_ = locomotion_;
             if (player.weapon)
             {
-                ready_.Sample(model, clip, 0, false, true, false);
+                const char* ready = custom ? (player.yokai == YokaiForm::Soryeong
+                                                  ? "Soryeong_Ready" : "Mes_Ready") : clip;
+                ready_.Sample(model, ready, clock, custom, true, false);
                 armed_.Mix(model, locomotion_, ready_, player.WeaponGripBlend(), upperBody_, false);
             }
             target_ = armed_;
@@ -129,14 +139,28 @@ namespace Art
                 {
                     clip = "NPC_Attack_SwordHeavy";
                 }
-                const auto& info = library.Animation(clip);
+                ClipInfo authoredInfo;
+                if (custom)
+                {
+                    if (skill)
+                    {
+                        clip = player.yokai == YokaiForm::Soryeong
+                                   ? "Soryeong_AttackSecondary" : "Mes_AttackSecondary";
+                    }
+                    authoredInfo.duration = model.FindClip(clip)->duration;
+                }
+                const auto& info = custom ? authoredInfo : library.Animation(clip);
                 float elapsed = attackElapsed;
                 float duration = skill ? (player.yokai == YokaiForm::Ranged ? .50f
                                           : player.yokai == YokaiForm::Claw ? .75f
                                                                             : .85f)
                                        : std::max(.01f, weapon.animationDuration);
                 float progress = std::clamp(elapsed / duration, 0.f, 1.f);
-                if (skill && player.yokai == YokaiForm::Sword)
+                if (custom)
+                {
+                    sampleTime_ = progress * info.duration;
+                }
+                else if (skill && player.yokai == YokaiForm::Sword)
                 {
                     float impact = info.events.empty() ? info.duration * .46f : info.events.front().time;
                     sampleTime_ = elapsed <= .25f ? elapsed / .25f * impact

@@ -18,7 +18,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
 namespace
 {
     using Json = nlohmann::json;
-    constexpr int SaveVersion = 3;
+    constexpr int SaveVersion = 4;
 
     int ReadInt(const Json& object, const char* key, int low, int high)
     {
@@ -86,11 +86,11 @@ std::unique_ptr<PrototypeWorld> PrototypeWorld::LoadGame(const std::filesystem::
     auto world = std::make_unique<PrototypeWorld>(seed, living);
     auto& player = world->level_.Player();
     const auto& growth = version == 1 ? save.at("player").at("growth") : save.at("growth");
-    if (!growth.is_array() || growth.size() != player.yokaiGrowth.size())
+    if (!growth.is_array() || growth.size() != (version < 4 ? 3 : player.yokaiGrowth.size()))
     {
         throw std::runtime_error("Invalid yokai growth");
     }
-    for (size_t i = 0; i < player.yokaiGrowth.size(); ++i)
+    for (size_t i = 0; i < growth.size(); ++i)
     {
         auto& yokai = player.yokaiGrowth[i];
         yokai.level = ReadInt(growth[i], "level", 1, 10);

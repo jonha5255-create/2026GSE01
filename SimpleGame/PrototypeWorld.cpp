@@ -784,7 +784,7 @@ void PrototypeWorld::Key(unsigned char key, bool down)
         }
         return;
     }
-    if (key >= '1' && key <= '3' && level_.state != RunState::Lost)
+    if (key >= '1' && key < '1' + YokaiCount && level_.state != RunState::Lost)
     {
         level_.Player().SelectYokai(static_cast<YokaiForm>(key - '1'));
         level_.Weapon().animationTime = -1;
@@ -1019,7 +1019,7 @@ void PrototypeWorld::MouseAttack(int x, int y, int width, int height)
         if (auto* enemy = dynamic_cast<EnemyActor*>(selected))
         {
             auto& weapon = level_.Weapon();
-            if (level_.Player().weapon && level_.Player().yokai == YokaiForm::Ranged)
+            if (level_.Player().weapon && IsRangedYokai(level_.Player().yokai))
             {
                 weapon.ShootAt(*enemy, context);
             }
@@ -1035,7 +1035,7 @@ void PrototypeWorld::MouseAttack(int x, int y, int width, int height)
             }
         }
     }
-    if (!selected && level_.Player().weapon && level_.Player().yokai != YokaiForm::Ranged
+    if (!selected && level_.Player().weapon && !IsRangedYokai(level_.Player().yokai)
         && level_.Weapon().shotTimer_ <= 0)
     {
         float sx = ((x - center_.x) / zoom_ - cameraLag_.x) / .85f;
@@ -1615,7 +1615,7 @@ void PrototypeWorld::Weapon(PrototypeRenderer& r, const WeaponActor& actor)
     int evolution = owner->Evolution();
     float z = zoom_ * (1 + evolution * .07f);
     Ink evolutionInk = owner->yokai == YokaiForm::Sword    ? Color(124, 208, 255)
-                       : owner->yokai == YokaiForm::Ranged ? Color(255, 186, 82)
+                       : IsRangedYokai(owner->yokai) ? Color(255, 186, 82)
                                                            : Color(208, 126, 255);
     auto facing = Unit({(actor.aim.x - actor.aim.y) * .85f, (actor.aim.x + actor.aim.y) * .425f});
     p.x += facing.x * actor.SwingLunge() * z;
@@ -1675,7 +1675,7 @@ void PrototypeWorld::Weapon(PrototypeRenderer& r, const WeaponActor& actor)
     }
     // Both forms inherit the same carapace, ivory horns and soul-core palette.
     Ink shell = owner->yokai == YokaiForm::Sword    ? Color(42, 69, 91)
-                : owner->yokai == YokaiForm::Ranged ? Color(92, 65, 36)
+                : IsRangedYokai(owner->yokai) ? Color(92, 65, 36)
                                                     : Color(65, 41, 82);
     Ink ivory = Color(215, 219, 216);
     Ink core = Emissive(evolutionInk, 1.5f);
@@ -1925,7 +1925,7 @@ void PrototypeWorld::Weapon(PrototypeRenderer& r, const WeaponActor& actor)
                 r.Quad(body(0, -29), body(5, -19), body(0, -13), body(-5, -19), core);
             }
         }
-        else if (owner->yokai == YokaiForm::Ranged)
+        else if (IsRangedYokai(owner->yokai))
         {
             // An armored lantern beast: shell ribs become barrel plates; eye becomes chamber.
             float width = 14 + evolution * 3.f;
@@ -3149,9 +3149,16 @@ bool PrototypeWorld::SelfTest()
         hero.level = 4;
         hero.experience = 23;
         hero.yokaiGrowth[2] = {6, 30, 0};
+        hero.yokaiGrowth[3] = {4, 11, 0};
+        hero.yokaiGrowth[4] = {7, 22, 0};
         journey.SaveGame(saveTest);
         auto restored = LoadGame(saveTest, true);
         const auto& restoredHero = restored->level_.Player();
+        ok &= require(restoredHero.yokaiGrowth[3].level == 4
+                          && restoredHero.yokaiGrowth[3].experience == 11
+                          && restoredHero.yokaiGrowth[4].level == 7
+                          && restoredHero.yokaiGrowth[4].experience == 22,
+                      "save restores independent Soryeong and Mes growth");
         ok &= require(restoredHero.level == 1 && restoredHero.experience == 0
                           && restoredHero.yokaiGrowth[2].level == 6
                           && restoredHero.yokaiGrowth[2].experience == 30
@@ -3177,6 +3184,9 @@ bool PrototypeWorld::SelfTest()
             growthOnly << R"({"version":2,"growth":[{"level":3,"experience":9},{"level":4,"experience":12},{"level":6,"experience":30}]})";
         }
         restored = LoadGame(saveTest, true);
+        ok &= require(restored->level_.Player().yokaiGrowth[3].level == 1
+                          && restored->level_.Player().yokaiGrowth[4].experience == 0,
+                      "three-yokai legacy saves initialize the two added companions safely");
         ok &= require(restored->level_.society.QuestStep() == 1
                           && restored->level_.Player().yokaiGrowth[2].level == 6,
                       "growth-only saves remain compatible with quest saving");
@@ -3456,6 +3466,19 @@ bool PrototypeWorld::SelfTest()
     mouse.Key('1', false);
     ok &= require(!mouse.level_.Player().weapon && mouse.level_.Player().yokai == YokaiForm::Sword,
                   "number one selects sword companion");
+    for (unsigned char key : {'4', '5'})
+    {
+        mouse.Key(key, true);
+        mouse.Key(key, false);
+        bool companion = !mouse.level_.Player().weapon
+                         && int(mouse.level_.Player().yokai) == key - '1';
+        mouse.Key('q', true);
+        mouse.Key('q', false);
+        ok &= require(companion && mouse.level_.Player().weapon,
+                      "keys four and five select new companions and Q equips their weapons");
+    }
+    mouse.Key('1', true);
+    mouse.Key('1', false);
     auto residents = mouse.level_.Graph().Query<NpcActor>();
     for (auto* npc : residents)
     {
@@ -3673,6 +3696,11 @@ void PrototypeWorld::PreviewAttack(YokaiForm form, float phase)
 
 void PrototypeWorld::PreviewYokai(YokaiForm form, int level, bool weaponForm, bool skill)
 {
+    for (auto* effect : level_.Graph().Query<WeaponVfxActor>())
+    {
+        effect->Destroy();
+    }
+    level_.Graph().CollectDestroyed();
     auto& player = level_.Player();
     player.SelectYokai(form);
     player.yokaiGrowth[int(form)].level = level;

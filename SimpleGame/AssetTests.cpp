@@ -121,7 +121,7 @@ namespace Art
             auto npc = library.Load(library.ModularFile());
             check(PlayerAnimator::SelfTest(*npc, library), "player animation integration");
             check(YokaiAssets::SelfTest(root),
-                  "six evolving yokai forms, sockets and seven authored GLB effects");
+                  "ten evolving yokai forms, sockets and eleven authored GLB effects");
             bool parts = true;
             for (const auto& appearance : library.Appearances())
             {

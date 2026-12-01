@@ -171,10 +171,11 @@ namespace Art
     {
         size_t hand = Bone(model, left ? "hand.L" : "hand.R");
         float scale = family == 0 ? .8f : family == 1 ? .7f : .72f;
-        auto grip = yokai_->Family(family).forms[1].sockets.at("grip");
+        auto grip = yokai_->Family(family).forms[1].sockets.at(
+            family >= 3 ? (left ? "grip_L" : "grip_R") : "grip");
         auto delta = pose.world[hand] * bind.world[hand].InverseAffine();
         return delta * Translate(bind.world[hand].Point({})) * RotateX(family == 0 ? 0 : Pi / 2)
-               * Matrix::TRS({}, {0, 0, 0, 1}, {left ? -scale : scale, scale, scale})
+               * Matrix::TRS({}, {0, 0, 0, 1}, {left && family == 2 ? -scale : scale, scale, scale})
                * Translate(Times(grip, -1));
     }
 
@@ -216,6 +217,27 @@ namespace Art
             }
             palette.push_back(matrix.v);
         }
+        std::vector<size_t> skinnedNodes;
+        for (const auto& primitive : source.model->primitives)
+        {
+            if (primitive.skin < 0
+                || std::find(skinnedNodes.begin(), skinnedNodes.end(), primitive.node) != skinnedNodes.end())
+            {
+                continue;
+            }
+            skinnedNodes.push_back(primitive.node);
+            bool visible = palette[primitive.node + 1][15] != 0;
+            const auto& skin = source.model->skins[primitive.skin];
+            for (size_t j = 0; j < skin.joints.size(); ++j)
+            {
+                auto matrix = attachment * pose.world[skin.joints[j]] * skin.inverseBind[j];
+                if (!visible)
+                {
+                    matrix.v.fill(0);
+                }
+                palette.push_back(matrix.v);
+            }
+        }
         std::string key = "gpu-yokai-node-v1:" + file;
         const auto& geometry = Geometry(source, {}, key, true, true);
         r.ModelMesh(
@@ -239,6 +261,30 @@ namespace Art
         int family = int(player.yokai);
         const auto& form = yokai_->Family(family).forms[1];
         auto& source = File(form.file);
+        if (family >= 3)
+        {
+            // One cached mesh and one draw: each rigid node follows its own hand.
+            Pose attached = source.bind;
+            auto right = HandAttachment(*body.model, body.bind, pose, family);
+            auto left = HandAttachment(*body.model, body.bind, pose, family, true);
+            for (size_t i = 0; i < source.model->nodes.size(); ++i)
+            {
+                const auto& name = source.model->nodes[i].name;
+                bool isLeft = name.size() >= 2 && name.compare(name.size() - 2, 2, "_L") == 0;
+                attached.world[i] = (isLeft ? left : right) * source.bind.world[i];
+            }
+            NodeDraw(r, source, form.file, attached, {}, &form, player.Evolution(),
+                     p, 36 * zoom, playerAnimator_.Yaw(), opacity, true);
+            muzzleOwner_ = family == 3 ? player.Id() : NoActor;
+            if (family == 3)
+            {
+                auto a = right.Point(form.sockets.at("muzzle_R"));
+                auto b = left.Point(form.sockets.at("muzzle_L"));
+                muzzleBody_ = Times(Add(a, b), .5f);
+                muzzleYaw_ = playerAnimator_.Yaw();
+            }
+            return;
+        }
         auto attachment = HandAttachment(*body.model, body.bind, pose, family);
         NodeDraw(r,
                  source,
@@ -310,10 +356,19 @@ namespace Art
         float bob = std::sin(time * 3) * 3;
         r.Ellipse({p.x + 42 * zoom, p.y - 3 * zoom}, 14 * zoom, 4 * zoom, Color(0, 0, 0, .4f));
         Point at{p.x + 42 * zoom, p.y - (20 + bob) * zoom};
+        Pose animated;
+        const Pose* companion = &source.bind;
+        if (int(player.yokai) >= 3)
+        {
+            std::string clip = player.yokai == YokaiForm::Soryeong
+                                   ? "Soryeong_Companion_Idle" : "Mes_Companion_Idle";
+            animated.Sample(*source.model, clip, time, true);
+            companion = &animated;
+        }
         NodeDraw(r,
                  source,
                  form.file,
-                 source.bind,
+                 *companion,
                  Matrix{},
                  &form,
                  player.Evolution(),

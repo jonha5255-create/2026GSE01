@@ -156,7 +156,35 @@ namespace Art
         RenderDiagnostics::Get().Event("world_art_ready",
                                        "models=" + std::to_string(sources_.size()));
         yokai_ = &YokaiAssets::Shared();
-        for (int family = 0; family < 3; ++family)
+        // Import authored actions once onto the shared player rig by bone name.
+        auto& body = File(library_.ModularFile());
+        auto animatedBody = std::make_shared<Model>(*body.model);
+        for (const auto* file : {"rigged/Soryeong_Wielder.glb", "rigged/Mes_Wielder.glb"})
+        {
+            const auto& authored = *File(file).model;
+            for (const auto& clip : authored.clips)
+            {
+                Clip mapped = clip;
+                mapped.channels.clear();
+                for (const auto& channel : clip.channels)
+                {
+                    auto node = std::find_if(animatedBody->nodes.begin(), animatedBody->nodes.end(),
+                        [&](const Node& candidate)
+                        {
+                            return candidate.name == authored.nodes[channel.node].name;
+                        });
+                    if (node != animatedBody->nodes.end())
+                    {
+                        auto remapped = channel;
+                        remapped.node = size_t(node - animatedBody->nodes.begin());
+                        mapped.channels.push_back(std::move(remapped));
+                    }
+                }
+                animatedBody->clips.push_back(std::move(mapped));
+            }
+        }
+        body.model = std::move(animatedBody);
+        for (int family = 0; family < YokaiCount; ++family)
         {
             for (const auto& form : yokai_->Family(family).forms)
             {
@@ -165,14 +193,14 @@ namespace Art
         }
         for (const auto& effect : yokai_->Effects())
         {
-            if (effect.family < 3)
+            if (effect.family < YokaiCount)
             {
                 File(effect.file);
             }
         }
         RenderDiagnostics::Get().Event(
             "yokai_assets_ready",
-            "playable_families=3; evolution_stages=4; node_mesh_sharing=enabled");
+            "playable_families=5; evolution_stages=4; node_mesh_sharing=enabled");
     }
 
     WorldArt::Source& WorldArt::File(const std::string& file)
@@ -252,6 +280,19 @@ namespace Art
             offsets.push_back(offset);
             offset += uint32_t(skin.joints.size());
         }
+        std::map<size_t, uint32_t> nodeSkinOffsets;
+        if (rigidNodes)
+        {
+            offset = uint32_t(model.nodes.size() + 1);
+            for (const auto& primitive : model.primitives)
+            {
+                if (primitive.skin >= 0 && !nodeSkinOffsets.count(primitive.node))
+                {
+                    nodeSkinOffsets[primitive.node] = offset;
+                    offset += uint32_t(model.skins[primitive.skin].joints.size());
+                }
+            }
+        }
         std::vector<PrototypeRenderer::ModelVertex> data;
         for (size_t pi = 0; pi < model.primitives.size(); ++pi)
         {
@@ -299,7 +340,8 @@ namespace Art
                     {
                         for (size_t j = 0; j < 4; ++j)
                         {
-                            out.joints[j] = offsets[primitive.skin] + vertex.joints[j];
+                            out.joints[j] = (rigidNodes ? nodeSkinOffsets.at(primitive.node)
+                                                       : offsets[primitive.skin]) + vertex.joints[j];
                             out.weights[j] = vertex.weights[j];
                         }
                     }

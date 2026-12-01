@@ -76,7 +76,7 @@
     {
       "id": "Soryeong_DualShot",
       "frames": 16,
-      "nodes": 11,
+      "nodes": 15,
       "animations": [
         "Soryeong_DualShot"
       ],
@@ -88,7 +88,7 @@
     {
       "id": "Soryeong_RailBurst",
       "frames": 24,
-      "nodes": 24,
+      "nodes": 30,
       "animations": [
         "Soryeong_RailBurst"
       ],
@@ -100,7 +100,7 @@
     {
       "id": "Mes_CrossCut",
       "frames": 16,
-      "nodes": 9,
+      "nodes": 11,
       "animations": [
         "Mes_CrossCut"
       ],
@@ -112,7 +112,7 @@
     {
       "id": "Mes_ScissorSnap",
       "frames": 24,
-      "nodes": 14,
+      "nodes": 27,
       "animations": [
         "Mes_ScissorSnap"
       ],

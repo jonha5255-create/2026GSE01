@@ -36,6 +36,7 @@ for index in [3,4]:
     rig=source.copy();rig.data=source.data.copy();rig.animation_data_clear()
     rig.name='RIG_'+family['id']+'_Wielder';collection.objects.link(rig)
     rig.hide_render=False;rig.hide_set(False);reset(rig)
+    bpy.context.view_layer.update()
     body=[]
     for original in meshes:
         obj=original.copy();obj.data=original.data.copy();obj.parent=rig

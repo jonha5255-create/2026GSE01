@@ -880,7 +880,7 @@ void PrototypeWorld::LivingHud(PrototypeRenderer& r)
            .63f);
     r.Text(22,
            h - 18,
-           "I 인벤토리   1 검   2 원거리   3 클로   TAB 주민 목록   C 사거리   H 후처리   "
+           "I 인벤토리   1 검   2 원거리   3 클로   4 소령   5 메스   TAB 주민 목록   C 사거리   H 후처리   "
            "ESC 종료",
            cyan,
            .57f);
@@ -973,18 +973,18 @@ void PrototypeWorld::DrawItemPanel(PrototypeRenderer& r)
                    + "    /    하린의 기억  " + (sim.story.echoRecovered ? "보유" : "미획득"),
                white, .71f);
         r.Text(left + 24, top + 365, "함께 성장하는 요괴", cyan, .75f);
-        const char* yokai[] = {"묵 / 검", "영혼총", "쌍클로"};
-        for (int i = 0; i < 3; ++i)
+        const char* yokai[] = {"묵 / 검", "영혼총", "쌍클로", "소령", "메스"};
+        for (int i = 0; i < YokaiCount; ++i)
         {
             const auto& growth = hero.yokaiGrowth[i];
-            float x = left + 20 + i * 242.f;
-            r.Rect(x, top + 393, 236, 81, card);
+            float x = left + 20 + i * 144.f;
+            r.Rect(x, top + 393, 138, 81, card);
             r.Text(x + 14, top + 404, std::string(yokai[i]) + "  LV." + std::to_string(growth.level),
-                   int(hero.yokai) == i ? gold : white, .76f);
+                   int(hero.yokai) == i ? gold : white, .57f);
             r.Text(x + 14, top + 438, "경험치 " + std::to_string(growth.experience)
                        + (growth.level == 10 ? " / 최대 레벨"
                                             : " / " + std::to_string(30 + growth.level * 20)),
-                   muted, .63f);
+                   muted, .48f);
         }
         r.Text(left + 24, top + 494, "체력 " + std::to_string(int(hero.health)) + "/"
                    + std::to_string(int(hero.MaximumHealth()))

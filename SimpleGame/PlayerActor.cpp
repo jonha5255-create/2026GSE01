@@ -21,19 +21,23 @@ const char* PlayerActor::YokaiName() const
 {
     return yokai == YokaiForm::Sword    ? "검 요괴"
            : yokai == YokaiForm::Ranged ? "원거리 요괴"
+           : yokai == YokaiForm::Soryeong ? "소령"
+           : yokai == YokaiForm::Mes ? "메스"
                                         : "클로 요괴";
 }
 
 float PlayerActor::StrikeRange() const
 {
-    return weapon && yokai == YokaiForm::Ranged ? Range()
+    return weapon && IsRangedYokai(yokai) ? Range()
+           : weapon && yokai == YokaiForm::Mes ? 95.f
            : weapon && yokai == YokaiForm::Claw ? 65.f
                                                 : 85.f;
 }
 
 float PlayerActor::StrikeCooldown() const
 {
-    return weapon && yokai == YokaiForm::Claw ? .2f : .5f;
+    return weapon && yokai == YokaiForm::Claw ? .2f
+           : weapon && yokai == YokaiForm::Mes ? .45f : .5f;
 }
 
 float PlayerActor::StrikeDamage() const
@@ -49,7 +53,8 @@ float PlayerActor::Damage() const
 
 float PlayerActor::Cooldown() const
 {
-    return std::max(.24f, .85f - (level - 1) * .055f - weaponRank * .02f);
+    return std::max(.24f, (yokai == YokaiForm::Soryeong ? .65f : .85f)
+                          - (level - 1) * .055f - weaponRank * .02f);
 }
 
 float PlayerActor::MaximumHealth() const
@@ -213,6 +218,8 @@ const char* PlayerActor::SkillName() const
 {
     return yokai == YokaiForm::Sword    ? "월영 참격"
            : yokai == YokaiForm::Ranged ? "혼령 산탄"
+           : yokai == YokaiForm::Soryeong ? "철로 연사"
+           : yokai == YokaiForm::Mes ? "봉합 절단"
                                         : "삼연 발톱";
 }
 

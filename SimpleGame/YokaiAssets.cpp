@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "YokaiAssets.h"
+#include "GameplayActors.h"
 #include <fstream>
 #include <algorithm>
 #include <stdexcept>
@@ -142,7 +143,7 @@ namespace Art
             AssetLibrary library(root);
             YokaiAssets assets(root);
             bool ok = true;
-            for (int family = 0; family < 3; ++family)
+            for (int family = 0; family < YokaiCount; ++family)
             {
                 for (const auto& form : assets.Family(family).forms)
                 {
@@ -156,7 +157,18 @@ namespace Art
                             vertices.at(i) += primitive.vertices.size();
                         }
                     }
-                    ok &= model->skins.empty() && model->nodes.size() + 1 <= 56 && vertices[0] > 0
+                    size_t paletteSize = model->nodes.size() + 1;
+                    std::vector<size_t> skinnedNodes;
+                    for (const auto& primitive : model->primitives)
+                    {
+                        if (primitive.skin >= 0
+                            && std::find(skinnedNodes.begin(), skinnedNodes.end(), primitive.node) == skinnedNodes.end())
+                        {
+                            skinnedNodes.push_back(primitive.node);
+                            paletteSize += model->skins[primitive.skin].joints.size();
+                        }
+                    }
+                    ok &= paletteSize <= 56 && vertices[0] > 0
                           && vertices[0] < vertices[1] && vertices[1] < vertices[2]
                           && vertices[2] < vertices[3];
                 }
@@ -169,7 +181,7 @@ namespace Art
                 rifle.at("muzzle").y > rifle.at("support_hand").y && rifle.at("support_hand").y > 0;
             for (const auto& effect : assets.Effects())
             {
-                if (effect.family >= 3)
+                if (effect.family >= YokaiCount)
                 {
                     continue;
                 }

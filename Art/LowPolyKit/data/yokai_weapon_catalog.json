@@ -641,6 +641,11 @@
               ],
               "nodes": [
                 "SM_YK_03_Soryeong_Companion_P00"
+              ],
+              "animations": [
+                "Soryeong_Companion_Idle",
+                "Soryeong_Companion_Greet",
+                "Soryeong_Companion_SkillCast"
               ]
             },
             {
@@ -654,6 +659,11 @@
               "nodes": [
                 "SM_YK_03_Soryeong_Companion_P00",
                 "SM_YK_03_Soryeong_Companion_P01"
+              ],
+              "animations": [
+                "Soryeong_Companion_Idle",
+                "Soryeong_Companion_Greet",
+                "Soryeong_Companion_SkillCast"
               ]
             },
             {
@@ -669,6 +679,11 @@
                 "SM_YK_03_Soryeong_Companion_P00",
                 "SM_YK_03_Soryeong_Companion_P01",
                 "SM_YK_03_Soryeong_Companion_P02"
+              ],
+              "animations": [
+                "Soryeong_Companion_Idle",
+                "Soryeong_Companion_Greet",
+                "Soryeong_Companion_SkillCast"
               ]
             },
             {
@@ -686,6 +701,11 @@
                 "SM_YK_03_Soryeong_Companion_P01",
                 "SM_YK_03_Soryeong_Companion_P02",
                 "SM_YK_03_Soryeong_Companion_P03"
+              ],
+              "animations": [
+                "Soryeong_Companion_Idle",
+                "Soryeong_Companion_Greet",
+                "Soryeong_Companion_SkillCast"
               ]
             }
           ],
@@ -740,7 +760,8 @@
               "nodes": [
                 "SM_YK_03_Soryeong_Weapon_P00_L",
                 "SM_YK_03_Soryeong_Weapon_P00_R"
-              ]
+              ],
+              "animations": []
             },
             {
               "evolution": 1,
@@ -755,7 +776,8 @@
                 "SM_YK_03_Soryeong_Weapon_P00_R",
                 "SM_YK_03_Soryeong_Weapon_P01_L",
                 "SM_YK_03_Soryeong_Weapon_P01_R"
-              ]
+              ],
+              "animations": []
             },
             {
               "evolution": 2,
@@ -773,7 +795,8 @@
                 "SM_YK_03_Soryeong_Weapon_P01_R",
                 "SM_YK_03_Soryeong_Weapon_P02_L",
                 "SM_YK_03_Soryeong_Weapon_P02_R"
-              ]
+              ],
+              "animations": []
             },
             {
               "evolution": 3,
@@ -794,7 +817,8 @@
                 "SM_YK_03_Soryeong_Weapon_P02_R",
                 "SM_YK_03_Soryeong_Weapon_P03_L",
                 "SM_YK_03_Soryeong_Weapon_P03_R"
-              ]
+              ],
+              "animations": []
             }
           ],
           "sockets": {
@@ -875,6 +899,11 @@
               ],
               "nodes": [
                 "SM_YK_04_Mes_Companion_P00"
+              ],
+              "animations": [
+                "Mes_Companion_Idle",
+                "Mes_Companion_Greet",
+                "Mes_Companion_SkillCast"
               ]
             },
             {
@@ -888,6 +917,11 @@
               "nodes": [
                 "SM_YK_04_Mes_Companion_P00",
                 "SM_YK_04_Mes_Companion_P01"
+              ],
+              "animations": [
+                "Mes_Companion_Idle",
+                "Mes_Companion_Greet",
+                "Mes_Companion_SkillCast"
               ]
             },
             {
@@ -903,6 +937,11 @@
                 "SM_YK_04_Mes_Companion_P00",
                 "SM_YK_04_Mes_Companion_P01",
                 "SM_YK_04_Mes_Companion_P02"
+              ],
+              "animations": [
+                "Mes_Companion_Idle",
+                "Mes_Companion_Greet",
+                "Mes_Companion_SkillCast"
               ]
             },
             {
@@ -920,6 +959,11 @@
                 "SM_YK_04_Mes_Companion_P01",
                 "SM_YK_04_Mes_Companion_P02",
                 "SM_YK_04_Mes_Companion_P03"
+              ],
+              "animations": [
+                "Mes_Companion_Idle",
+                "Mes_Companion_Greet",
+                "Mes_Companion_SkillCast"
               ]
             }
           ],
@@ -974,7 +1018,8 @@
               "nodes": [
                 "SM_YK_04_Mes_Weapon_P00_L",
                 "SM_YK_04_Mes_Weapon_P00_R"
-              ]
+              ],
+              "animations": []
             },
             {
               "evolution": 1,
@@ -989,7 +1034,8 @@
                 "SM_YK_04_Mes_Weapon_P00_R",
                 "SM_YK_04_Mes_Weapon_P01_L",
                 "SM_YK_04_Mes_Weapon_P01_R"
-              ]
+              ],
+              "animations": []
             },
             {
               "evolution": 2,
@@ -1007,7 +1053,8 @@
                 "SM_YK_04_Mes_Weapon_P01_R",
                 "SM_YK_04_Mes_Weapon_P02_L",
                 "SM_YK_04_Mes_Weapon_P02_R"
-              ]
+              ],
+              "animations": []
             },
             {
               "evolution": 3,
@@ -1028,7 +1075,8 @@
                 "SM_YK_04_Mes_Weapon_P02_R",
                 "SM_YK_04_Mes_Weapon_P03_L",
                 "SM_YK_04_Mes_Weapon_P03_R"
-              ]
+              ],
+              "animations": []
             }
           ],
           "sockets": {
@@ -1306,7 +1354,7 @@
       "form": "Companion",
       "part_index": 0,
       "unlock_evolution": 0,
-      "triangles": 3276
+      "triangles": 6808
     },
     {
       "mesh": "SM_YK_03_Soryeong_Companion_P01",
@@ -1315,7 +1363,7 @@
       "form": "Companion",
       "part_index": 1,
       "unlock_evolution": 1,
-      "triangles": 864
+      "triangles": 852
     },
     {
       "mesh": "SM_YK_03_Soryeong_Companion_P02",
@@ -1324,7 +1372,7 @@
       "form": "Companion",
       "part_index": 2,
       "unlock_evolution": 2,
-      "triangles": 168
+      "triangles": 1592
     },
     {
       "mesh": "SM_YK_03_Soryeong_Companion_P03",
@@ -1342,7 +1390,7 @@
       "form": "Weapon",
       "part_index": 0,
       "unlock_evolution": 0,
-      "triangles": 2752
+      "triangles": 4256
     },
     {
       "mesh": "SM_YK_03_Soryeong_Weapon_P01",
@@ -1351,7 +1399,7 @@
       "form": "Weapon",
       "part_index": 1,
       "unlock_evolution": 1,
-      "triangles": 1128
+      "triangles": 1216
     },
     {
       "mesh": "SM_YK_03_Soryeong_Weapon_P02",
@@ -1360,7 +1408,7 @@
       "form": "Weapon",
       "part_index": 2,
       "unlock_evolution": 2,
-      "triangles": 176
+      "triangles": 552
     },
     {
       "mesh": "SM_YK_03_Soryeong_Weapon_P03",
@@ -1369,7 +1417,7 @@
       "form": "Weapon",
       "part_index": 3,
       "unlock_evolution": 3,
-      "triangles": 664
+      "triangles": 1232
     },
     {
       "mesh": "SM_YK_04_Mes_Companion_P00",
@@ -1378,7 +1426,7 @@
       "form": "Companion",
       "part_index": 0,
       "unlock_evolution": 0,
-      "triangles": 3200
+      "triangles": 5960
     },
     {
       "mesh": "SM_YK_04_Mes_Companion_P01",
@@ -1387,7 +1435,7 @@
       "form": "Companion",
       "part_index": 1,
       "unlock_evolution": 1,
-      "triangles": 864
+      "triangles": 852
     },
     {
       "mesh": "SM_YK_04_Mes_Companion_P02",
@@ -1396,7 +1444,7 @@
       "form": "Companion",
       "part_index": 2,
       "unlock_evolution": 2,
-      "triangles": 168
+      "triangles": 1184
     },
     {
       "mesh": "SM_YK_04_Mes_Companion_P03",
@@ -1405,7 +1453,7 @@
       "form": "Companion",
       "part_index": 3,
       "unlock_evolution": 3,
-      "triangles": 1040
+      "triangles": 920
     },
     {
       "mesh": "SM_YK_04_Mes_Weapon_P00",
@@ -1414,7 +1462,7 @@
       "form": "Weapon",
       "part_index": 0,
       "unlock_evolution": 0,
-      "triangles": 956
+      "triangles": 1234
     },
     {
       "mesh": "SM_YK_04_Mes_Weapon_P01",
@@ -1423,7 +1471,7 @@
       "form": "Weapon",
       "part_index": 1,
       "unlock_evolution": 1,
-      "triangles": 56
+      "triangles": 72
     },
     {
       "mesh": "SM_YK_04_Mes_Weapon_P02",
@@ -1441,7 +1489,7 @@
       "form": "Weapon",
       "part_index": 3,
       "unlock_evolution": 3,
-      "triangles": 316
+      "triangles": 632
     }
   ],
   "notes": [

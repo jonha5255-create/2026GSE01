@@ -1,0 +1,117 @@
+{
+  "files": [
+    {
+      "file": "yokai/YK_03_Soryeong_Companion_E00.glb",
+      "clips": [
+        "Soryeong_Companion_Idle",
+        "Soryeong_Companion_Greet",
+        "Soryeong_Companion_SkillCast"
+      ]
+    },
+    {
+      "file": "yokai/YK_03_Soryeong_Companion_E01.glb",
+      "clips": [
+        "Soryeong_Companion_Idle",
+        "Soryeong_Companion_Greet",
+        "Soryeong_Companion_SkillCast"
+      ]
+    },
+    {
+      "file": "yokai/YK_03_Soryeong_Companion_E02.glb",
+      "clips": [
+        "Soryeong_Companion_Idle",
+        "Soryeong_Companion_Greet",
+        "Soryeong_Companion_SkillCast"
+      ]
+    },
+    {
+      "file": "yokai/YK_03_Soryeong_Companion_E03.glb",
+      "clips": [
+        "Soryeong_Companion_Idle",
+        "Soryeong_Companion_Greet",
+        "Soryeong_Companion_SkillCast"
+      ]
+    },
+    {
+      "file": "yokai/YK_03_Soryeong_Weapon_E00.glb",
+      "clips": []
+    },
+    {
+      "file": "yokai/YK_03_Soryeong_Weapon_E01.glb",
+      "clips": []
+    },
+    {
+      "file": "yokai/YK_03_Soryeong_Weapon_E02.glb",
+      "clips": []
+    },
+    {
+      "file": "yokai/YK_03_Soryeong_Weapon_E03.glb",
+      "clips": []
+    },
+    {
+      "file": "yokai/YK_04_Mes_Companion_E00.glb",
+      "clips": [
+        "Mes_Companion_Idle",
+        "Mes_Companion_Greet",
+        "Mes_Companion_SkillCast"
+      ]
+    },
+    {
+      "file": "yokai/YK_04_Mes_Companion_E01.glb",
+      "clips": [
+        "Mes_Companion_Idle",
+        "Mes_Companion_Greet",
+        "Mes_Companion_SkillCast"
+      ]
+    },
+    {
+      "file": "yokai/YK_04_Mes_Companion_E02.glb",
+      "clips": [
+        "Mes_Companion_Idle",
+        "Mes_Companion_Greet",
+        "Mes_Companion_SkillCast"
+      ]
+    },
+    {
+      "file": "yokai/YK_04_Mes_Companion_E03.glb",
+      "clips": [
+        "Mes_Companion_Idle",
+        "Mes_Companion_Greet",
+        "Mes_Companion_SkillCast"
+      ]
+    },
+    {
+      "file": "yokai/YK_04_Mes_Weapon_E00.glb",
+      "clips": []
+    },
+    {
+      "file": "yokai/YK_04_Mes_Weapon_E01.glb",
+      "clips": []
+    },
+    {
+      "file": "yokai/YK_04_Mes_Weapon_E02.glb",
+      "clips": []
+    },
+    {
+      "file": "yokai/YK_04_Mes_Weapon_E03.glb",
+      "clips": []
+    },
+    {
+      "file": "rigged/Soryeong_Wielder.glb",
+      "clips": [
+        "Soryeong_Ready",
+        "Soryeong_AttackPrimary",
+        "Soryeong_AttackSecondary"
+      ]
+    },
+    {
+      "file": "rigged/Mes_Wielder.glb",
+      "clips": [
+        "Mes_Ready",
+        "Mes_AttackPrimary",
+        "Mes_AttackSecondary"
+      ]
+    }
+  ],
+  "issues": []
+}

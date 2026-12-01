@@ -1,0 +1,38 @@
+[
+  {
+    "family_index": 3,
+    "clip": "Soryeong_Ready",
+    "frames": 61,
+    "max_reach_error_m": 0
+  },
+  {
+    "family_index": 3,
+    "clip": "Soryeong_AttackPrimary",
+    "frames": 31,
+    "max_reach_error_m": 0
+  },
+  {
+    "family_index": 3,
+    "clip": "Soryeong_AttackSecondary",
+    "frames": 49,
+    "max_reach_error_m": 0
+  },
+  {
+    "family_index": 4,
+    "clip": "Mes_Ready",
+    "frames": 61,
+    "max_reach_error_m": 0
+  },
+  {
+    "family_index": 4,
+    "clip": "Mes_AttackPrimary",
+    "frames": 37,
+    "max_reach_error_m": 0
+  },
+  {
+    "family_index": 4,
+    "clip": "Mes_AttackSecondary",
+    "frames": 49,
+    "max_reach_error_m": 0
+  }
+]

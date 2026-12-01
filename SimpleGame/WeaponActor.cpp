@@ -75,13 +75,14 @@ void WeaponActor::UpdateSkill(float dt, GameplayContext& context)
         return;
     }
     skillTime += dt;
-    int pulses = skillForm == YokaiForm::Claw ? 3 : 1;
+    int pulses = skillForm == YokaiForm::Claw || skillForm == YokaiForm::Soryeong ? 3 : 1;
     while (skillPulses < pulses && skillTime >= .25f + skillPulses * .14f)
     {
         ++skillPulses;
-        if (skillForm == YokaiForm::Ranged)
+        if (IsRangedYokai(skillForm))
         {
-            for (int ray = -2; ray <= 2; ++ray)
+            int spread = skillForm == YokaiForm::Soryeong ? 1 : 2;
+            for (int ray = -spread; ray <= spread; ++ray)
             {
                 float angle = ray * .16f;
                 FarmPoint direction{aim.x * std::cos(angle) - aim.y * std::sin(angle),
@@ -95,11 +96,12 @@ void WeaponActor::UpdateSkill(float dt, GameplayContext& context)
             }
             muzzleFlash = .3f;
             owner->ApplyShotRecoil(aim, true);
-            BeginAttackAnimation(YokaiForm::Ranged, .20f);
+            BeginAttackAnimation(owner->yokai, owner->yokai == YokaiForm::Soryeong ? .40f : .20f);
         }
         else
         {
-            float radius = skillForm == YokaiForm::Sword ? 145.f : 100.f;
+            float radius = skillForm == YokaiForm::Sword ? 145.f
+                           : skillForm == YokaiForm::Mes ? 125.f : 100.f;
             auto inReach = [&](Actor& target)
             {
                 auto delta = Minus(target.Position(), Position());
@@ -135,7 +137,7 @@ void WeaponActor::UpdateSkill(float dt, GameplayContext& context)
 void WeaponActor::StartSwing(FarmPoint target)
 {
     auto* owner = Scene().Get<PlayerActor>(Parent());
-    if (!owner || !owner->weapon || owner->yokai == YokaiForm::Ranged)
+    if (!owner || !owner->weapon || IsRangedYokai(owner->yokai))
     {
         return;
     }
@@ -150,7 +152,9 @@ void WeaponActor::StartSwing(FarmPoint target)
     BeginAttackAnimation(owner->yokai, owner->yokai == YokaiForm::Claw ? .24f : .50f);
     if (skillTime < 0)
     {
-        float contact = owner->yokai == YokaiForm::Sword ? .23f : animationStroke < 0 ? .20f : .05f;
+        float contact = owner->yokai == YokaiForm::Sword ? .23f
+                        : owner->yokai == YokaiForm::Mes ? .20f
+                        : animationStroke < 0 ? .20f : .05f;
         WeaponVfxActor::Spawn(Scene(),
                               int(owner->yokai),
                               Art::WeaponEffectKind::Basic,
@@ -202,11 +206,11 @@ void WeaponActor::Update(float dt, ActorUpdateContext& services)
         animationTime = -1;
     }
     swingTime = std::max(0.f, swingTime - dt);
-    if (!owner || !owner->weapon || owner->yokai == YokaiForm::Ranged)
+    if (!owner || !owner->weapon || IsRangedYokai(owner->yokai))
     {
         swingTime = 0;
     }
-    if (owner && owner->weapon && owner->yokai == YokaiForm::Ranged && skillTime < 0
+    if (owner && owner->weapon && IsRangedYokai(owner->yokai) && skillTime < 0
         && context.state != RunState::Won && context.state != RunState::Lost)
     {
         Shoot(context);
@@ -216,7 +220,7 @@ void WeaponActor::Update(float dt, ActorUpdateContext& services)
 bool WeaponActor::Shoot(GameplayContext& context)
 {
     auto* owner = Scene().Get<PlayerActor>(Parent());
-    if (!owner || owner->weaponRaise > 0 || owner->yokai != YokaiForm::Ranged || shotTimer_ > 0)
+    if (!owner || owner->weaponRaise > 0 || !IsRangedYokai(owner->yokai) || shotTimer_ > 0)
     {
         return false;
     }
@@ -256,7 +260,7 @@ bool WeaponActor::Shoot(GameplayContext& context)
 bool WeaponActor::ShootAt(Actor& target, GameplayContext& context)
 {
     auto* owner = Scene().Get<PlayerActor>(Parent());
-    if (!owner || owner->weaponRaise > 0 || owner->yokai != YokaiForm::Ranged || shotTimer_ > 0
+    if (!owner || owner->weaponRaise > 0 || !IsRangedYokai(owner->yokai) || shotTimer_ > 0
         || context.state == RunState::Lost || context.state == RunState::Won
         || Length(Minus(target.Position(), Position())) > owner->Range()
         || !Navigation::Sight(Position(), target.Position(), context.walkable))
@@ -274,6 +278,20 @@ bool WeaponActor::ShootAt(Actor& target, GameplayContext& context)
     auto& bullet = context.scene.Spawn<ProjectileActor>(
         NoActor, FarmPoint{aim.x * 560, aim.y * 560}, owner->Range(), owner->Damage());
     bullet.SetPosition(Position());
+    if (owner->yokai == YokaiForm::Soryeong)
+    {
+        // Both pistols converge on the selected target; each carries half the shot damage.
+        FarmPoint side{-aim.y * 7, aim.x * 7};
+        bullet.SetPosition({Position().x + side.x, Position().y + side.y});
+        bullet.damage *= .5f;
+        auto& second = context.scene.Spawn<ProjectileActor>(
+            NoActor, FarmPoint{aim.x * 560, aim.y * 560}, owner->Range(), bullet.damage);
+        second.SetPosition({Position().x - side.x, Position().y - side.y});
+        if (npc && npc->job != NpcJob::Wraith)
+        {
+            second.humanTarget = npc->Id();
+        }
+    }
     if (npc && npc->job != NpcJob::Wraith)
     {
         bullet.humanTarget = npc->Id();
@@ -281,7 +299,7 @@ bool WeaponActor::ShootAt(Actor& target, GameplayContext& context)
     shotTimer_ = owner->Cooldown();
     muzzleFlash = .12f;
     owner->ApplyShotRecoil(aim);
-    BeginAttackAnimation(YokaiForm::Ranged, .20f);
+    BeginAttackAnimation(owner->yokai, owner->yokai == YokaiForm::Soryeong ? .40f : .20f);
     WeaponVfxActor::Spawn(Scene(),
                           int(owner->yokai),
                           Art::WeaponEffectKind::Basic,

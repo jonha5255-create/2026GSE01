@@ -8,8 +8,16 @@ enum class YokaiForm
 {
     Sword,
     Ranged,
-    Claw
+    Claw,
+    Soryeong,
+    Mes,
+    Count
 };
+constexpr int YokaiCount = int(YokaiForm::Count);
+inline bool IsRangedYokai(YokaiForm form)
+{
+    return form == YokaiForm::Ranged || form == YokaiForm::Soryeong;
+}
 
 struct YokaiGrowth
 {
@@ -39,7 +47,7 @@ class PlayerActor : public Actor
     float Damage() const;
     void SelectYokai(YokaiForm form);
     const char* YokaiName() const;
-    std::array<YokaiGrowth, 3> yokaiGrowth{};
+    std::array<YokaiGrowth, YokaiCount> yokaiGrowth{};
 
     const YokaiGrowth& Companion() const
     {

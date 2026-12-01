@@ -145,6 +145,8 @@ for index in [3,4]:
                     obj.data=fresh.data
             bpy.data.objects.remove(fresh,do_unlink=True)
             old.data.name=name+'_Mesh'
+            next(item for item in catalog_data['meshes'] if item['mesh']==name)['triangles']=sum(
+                len(p.vertices)-2 for p in old.data.polygons)
             if form=='Weapon':
                 for node in desc['export_nodes'][name]:
                     obj=bpy.data.objects[node]
@@ -207,6 +209,7 @@ for index in [3,4]:
             if form=='Companion':objects.append(rig)
             for obj in objects:obj.hide_set(False);obj.hide_render=False;obj.select_set(True)
             scene.frame_set(1)
+            variant['animations']=desc.get('animations',[])
             bpy.ops.export_scene.gltf(filepath=str(ROOT/variant['file']),export_format='GLB',
                                       use_selection=True,export_animation_mode='NLA_TRACKS',
                                       export_animations=form=='Companion')

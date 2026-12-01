@@ -36,13 +36,29 @@ def animate(o,start,end,n,travel=(0,0,0),expand=1.25):
 defs=[('Muk_Slash',0,'basic','blue',16),('Muk_MoonSweep',0,'skill','blue',24),('SoulRifle_Fire',1,'basic','gold',16),('SoulRifle_Scatter',1,'skill','gold',24),('Claw_Rake',2,'basic','violet',16),('Claw_TripleRake',2,'skill','violet',24),('Soryeong_DualShot',3,'basic','gold',16),('Soryeong_RailBurst',3,'skill','gold',24),('Mes_CrossCut',4,'basic','jade',16),('Mes_ScissorSnap',4,'skill','jade',24),('Shared_Hit',-1,'impact','white',16)]
 catalog=[]
 for fxindex,(current_id,family,kind,color,n) in enumerate(defs):
+ if os.environ.get('ART_STORY_VFX_ONLY')=='1' and family not in [3,4]:continue
  objects=[];skill=kind=='skill'
  if family==0:
   arc(current_id+'_Blade',1,.09,-2.7,1.1,.05,color,.18)
   arc(current_id+'_Core',.99,.025,-2.3,1.05,.055,'white',.18)
   if skill:
    for j in range(3):arc(current_id+'_Moon%d'%j,1.1+j*.22,.035,-math.pi,math.pi,.02+j*.04,color)
- elif family in [1,3]:
+ elif family==3:
+  for k,x in enumerate([-.30,.30]):
+   accent='gold' if k==0 else 'blue'
+   for obj in [star(current_id+'_Muzzle%d'%k,(x,-.67,.02),.18,accent,5),
+               star(current_id+'_HotCore%d'%k,(x,-.67,.03),.084,'white',4)]:
+    obj['burst_index']=k
+   streak(current_id+'_Rail%d'%k,(x,-.48,.04),(x,1.20,.04),.022,accent)['burst_index']=k
+   for offset in [-.037,.037]:
+    streak(current_id+'_FineRail%d_%s'%(k,offset),(x+offset,-.34,.04),(x+offset,1.08,.04),.006,'white')['burst_index']=k
+   if skill:
+    arc(current_id+'_Halo%d'%k,.35,.017,-math.pi,math.pi,.03,accent)['burst_index']=k
+    for j in range(5):
+     y=-.22+j*.28
+     mesh(current_id+'_Ticket%d_%d'%(k,j),[(x-.07,y,.07),(x+.07,y+.025,.07),
+         (x+.063,y+.14,.07),(x-.063,y+.12,.07)],[(0,1,2,3)],accent)['burst_index']=k
+ elif family==1:
   for k,x in enumerate([0] if family==1 else [-.23,.23]):
    star(current_id+'_Muzzle%d'%k,(x,-.67,.02),.25,color)
    star(current_id+'_HotCore%d'%k,(x,-.67,.03),.12,'white',4)
@@ -57,13 +73,19 @@ for fxindex,(current_id,family,kind,color,n) in enumerate(defs):
     o=arc(current_id+'_Claw%d_%d'%(hit,j),.70+j*.14,.035,-2.7+hit*.28,.60+hit*.28,.04+hit*.05,color,.08)
     o['burst_index']=hit
  elif family==4:
-  streak(current_id+'_CrossA',(-.72,-.72,.09),(.72,.72,.09),.06,color)
-  streak(current_id+'_CrossB',(-.72,.72,.10),(.72,-.72,.10),.06,color)
+  streak(current_id+'_SurgicalA',(-.78,-.62,.09),(.78,.62,.09),.024,'white')
+  streak(current_id+'_SurgicalB',(-.78,.62,.10),(.78,-.62,.10),.024,color)['burst_index']=1
   for sign in [-1,1]:
-   o=arc(current_id+'_Blade%d'%sign,.95,.055,-2.5,.9,.05,color,sign*.5);o.rotation_euler.z=sign*.67
+   o=arc(current_id+'_Blade%d'%sign,.91,.046,-2.5,.35,.05,color,sign*.23);o.rotation_euler.z=sign*.87
+   o['burst_index']=0 if sign<0 else 1
+   o=arc(current_id+'_Thread%d'%sign,1.05,.009,-2.3,.12,.07,'white',sign*.23);o.rotation_euler.z=sign*.87
+   o['burst_index']=0 if sign<0 else 1
   if skill:
-   star(current_id+'_Pivot',(0,0,.08),.37,'white',4)
-   arc(current_id+'_SnapRing',.8,.035,-math.pi,math.pi,.02,color)
+   star(current_id+'_Snap',(0,0,.08),.23,'white',4)['burst_index']=2
+   for j in range(12):
+    a=j*math.tau/12
+    streak(current_id+'_Suture%d'%j,(.48*math.cos(a),.48*math.sin(a),.05),
+           (.57*math.cos(a+.13),.57*math.sin(a+.13),.05),.012,color)['burst_index']=2
  else:
   star(current_id+'_Core',(0,0,.03),.32,'white',8)
  for j in range(8 if skill else 5):
@@ -98,6 +120,11 @@ for fx in catalog:
   for c in list(o.users_collection):c.objects.unlink(o)
   collection.objects.link(o);o.hide_render=fx['index']!=0;o.hide_set(fx['index']!=0)
 scene.frame_end=24;scene.frame_set(5)
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT,'Weapon_VFX.blend'))
+story_only=os.environ.get('ART_STORY_VFX_ONLY')=='1'
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT,'Soryeong_Mes_VFX.blend' if story_only else 'Weapon_VFX.blend'))
+if story_only:
+ with open(os.path.join(ROOT,'data','weapon_vfx_catalog.json'),encoding='utf-8') as prior:old=json.load(prior)['effects']
+ names={fx['id'] for fx in catalog}
+ catalog=sorted([fx for fx in old if fx['id'] not in names]+catalog,key=lambda fx:fx['index'])
 with open(os.path.join(ROOT,'data','weapon_vfx_catalog.json'),'w',encoding='utf-8') as fp:json.dump(dict(version=1,units='meters',local_plane_blender='XY',plane_normal_blender='+Z',local_plane_glb='XZ',plane_normal_glb='+Y',effects=catalog,notes=['No game code, damage timing, collision or runtime spawning implemented.','GLB clips animate node transforms; shader emission is static.','RGBA flipbooks contain the rendered timing including disappearance.','Rotate the local effect plane to the swing/shot plane when spawning.','Basic and skill durations are visual lifetimes, not gameplay attack cooldowns.']),fp,indent=2,ensure_ascii=False)
 print('WEAPON_VFX_COMPLETE',flush=True)

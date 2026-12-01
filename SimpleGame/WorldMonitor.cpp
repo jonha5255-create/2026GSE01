@@ -355,7 +355,7 @@ std::string WorldMonitor::Snapshot(const LevelOne& level,
         << ",\"lettersDelivered\":" << sim.lettersDelivered << ",\"migrations\":" << sim.migrations
         << "}"
         << ",\"yokaiProgress\":[";
-    for (int form = 0; form < 3; ++form)
+    for (int form = 0; form < YokaiCount; ++form)
     {
         const auto& growth = level.Player().yokaiGrowth[form];
         if (form)

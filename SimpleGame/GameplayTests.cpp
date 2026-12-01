@@ -151,6 +151,44 @@ bool LevelOne::SelfTest()
         check(growth.Weapon().skillTime < 0 && hero.yokaiGrowth[0].skillCooldown > 0,
               "switching cancels a skill without resetting its cooldown");
     }
+    for (auto form : {YokaiForm::Soryeong, YokaiForm::Mes})
+    {
+        LevelOne combat;
+        auto services = combat.Context(open);
+        auto& hero = combat.Player();
+        auto& weapon = combat.Weapon();
+        hero.SelectYokai(form);
+        check(!hero.weapon && hero.Companion().level == 1,
+              "new yokai starts in companion form with independent growth");
+        hero.weapon = true;
+        auto& target = combat.SpawnEnemy({50, 0});
+        target.health = target.maximumHealth = 500;
+        if (form == YokaiForm::Soryeong)
+        {
+            check(weapon.ShootAt(target, services)
+                      && combat.Graph().Query<ProjectileActor>().size() == 2,
+                  "Soryeong dual pistols launch two real projectiles");
+        }
+        else
+        {
+            weapon.StartSwing(target.Position());
+            auto effects = combat.Graph().Query<WeaponVfxActor>();
+            check(weapon.animationForm == form && !effects.empty() && effects[0]->family == 4,
+                  "Mes swing uses its own animation and cross-cut effect");
+        }
+        hero.AddYokaiExperience(120, services);
+        bool cast = weapon.CastSkill(services);
+        weapon.Update(.6f, services);
+        check(cast && hero.Companion().skillCooldown > 0
+                  && (form == YokaiForm::Soryeong
+                          ? combat.Graph().Query<ProjectileActor>().size() == 11
+                          : target.health < 500),
+              "new yokai level-three skill deals damage with an independent cooldown");
+        hero.SelectYokai(YokaiForm::Sword);
+        weapon.Update(.01f, services);
+        check(weapon.skillTime < 0 && hero.Companion().level == 1,
+              "switching from new yokai cancels its skill without sharing growth");
+    }
     for (auto form : {YokaiForm::Ranged, YokaiForm::Claw})
     {
         LevelOne combat;
