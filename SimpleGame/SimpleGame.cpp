@@ -1147,6 +1147,13 @@ int main(int argc, char** argv)
             }
             world->PreviewVillage(6, true);
             ok = Snapshot(L"village-portal-menu.bmp") && ok;
+            world = std::make_unique<PrototypeWorld>(2026);
+            ok = Snapshot(L"dialogue-idle.bmp") && ok;
+            world->PreviewDialogue();
+            ok = Snapshot(L"dialogue-large.bmp") && ok;
+            platform.Resize(960, 600);
+            ok = Snapshot(L"dialogue-small-window.bmp") && ok;
+            platform.Resize(1280, 800);
             for (int village = 1; village < 7; ++village)
             {
                 world = std::make_unique<PrototypeWorld>(2026);

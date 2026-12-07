@@ -577,6 +577,13 @@ bool PrototypeWorld::CloseTravelMenu()
 bool PrototypeWorld::CloseMenu()
 {
     bool closed = CloseTravelMenu();
+    if (DialogueOpen())
+    {
+        dialogueLines_.clear();
+        dialoguePage_ = 0;
+        std::fill(std::begin(keys_), std::end(keys_), false);
+        closed = true;
+    }
     if (itemPanel_ != ItemPanel::None)
     {
         itemPanel_ = ItemPanel::None;
@@ -585,6 +592,65 @@ bool PrototypeWorld::CloseMenu()
         closed = true;
     }
     return closed;
+}
+
+void PrototypeWorld::OpenDialogue(const std::string& text)
+{
+    if (text.empty())
+    {
+        return;
+    }
+    CloseMenu();
+    auto colon = text.find(':');
+    bool named = colon != std::string::npos && colon < 80;
+    dialogueSpeaker_ = named ? text.substr(0, colon) : "기억의 기록";
+    std::string content = named ? text.substr(colon + 1) : text;
+    std::string line;
+    int columns = 0;
+    for (size_t i = 0; i < content.size();)
+    {
+        unsigned char c = content[i];
+        size_t bytes = c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+        bytes = std::min(bytes, content.size() - i);
+        if (c == '\n')
+        {
+            dialogueLines_.push_back(line);
+            line.clear();
+            columns = 0;
+        }
+        else
+        {
+            line.append(content, i, bytes);
+            if (++columns == 46)
+            {
+                dialogueLines_.push_back(line);
+                line.clear();
+                columns = 0;
+            }
+        }
+        i += bytes;
+    }
+    if (!line.empty())
+    {
+        dialogueLines_.push_back(line);
+    }
+    dialoguePage_ = 0;
+    std::fill(std::begin(keys_), std::end(keys_), false);
+    mapExpanded_ = false;
+    level_.Player().moveInput = {};
+    level_.Player().recoilVelocity = {};
+}
+
+void PrototypeWorld::AdvanceDialogue()
+{
+    if ((dialoguePage_ + 1) * 4 < dialogueLines_.size())
+    {
+        ++dialoguePage_;
+    }
+    else
+    {
+        CloseMenu();
+    }
 }
 
 void PrototypeWorld::TradeFromPanel(bool buy)
@@ -734,6 +800,24 @@ void PrototypeWorld::Key(unsigned char key, bool down)
     {
         return;
     }
+    if (DialogueOpen())
+    {
+        if (key == 'e' || key == ' ' || key == '\r')
+        {
+            AdvanceDialogue();
+            return;
+        }
+        if (key == 27 || key == 'w' || key == 'a' || key == 's' || key == 'd' || key == 'i')
+        {
+            CloseMenu();
+            keys_[key] = down;
+        }
+        else
+        {
+            keys_[key] = false;
+            return;
+        }
+    }
     if (key == 'i' && !TravelMenuOpen())
     {
         const bool wasInventory = itemPanel_ == ItemPanel::Inventory;
@@ -860,7 +944,7 @@ void PrototypeWorld::Key(unsigned char key, bool down)
                 return;
             }
             context.enterArena = [&](int requested) { region = requested; };
-            level_.society.Interact(context);
+            bool spoken = level_.society.Interact(context);
             if (region >= 0)
             {
                 EnterBossRoom(region);
@@ -872,6 +956,10 @@ void PrototypeWorld::Key(unsigned char key, bool down)
                 level_.Player().moveInput = {};
                 level_.Player().recoilVelocity = {};
                 mapExpanded_ = false;
+            }
+            else if (spoken)
+            {
+                OpenDialogue(level_.society.dialogue);
             }
             return;
         }
@@ -930,6 +1018,24 @@ void PrototypeWorld::MouseSkill()
 
 void PrototypeWorld::MouseAttack(int x, int y, int width, int height)
 {
+    if (DialogueOpen())
+    {
+        float scale = std::min(1.f, std::min(width / 1280.f, height / 800.f));
+        if (scale > 0)
+        {
+            float left = width / scale * .5f - 560, top = height / scale - 334;
+            float px = x / scale, py = y / scale;
+            if (px >= left + 1000 && px <= left + 1096 && py >= top + 16 && py <= top + 52)
+            {
+                CloseMenu();
+            }
+            else if (px >= left && px <= left + 1120 && py >= top && py <= top + 270)
+            {
+                AdvanceDialogue();
+            }
+        }
+        return;
+    }
     if (itemPanel_ != ItemPanel::None)
     {
         ClickItemPanel(x, y, width, height);
@@ -2635,6 +2741,10 @@ void PrototypeWorld::DrawUI(PrototypeRenderer& r)
     {
         DrawItemPanel(r);
     }
+    if (DialogueOpen())
+    {
+        DrawDialogue(r);
+    }
     activeRenderer_ = nullptr;
 }
 
@@ -2647,6 +2757,52 @@ bool PrototypeWorld::SelfTest()
     };
     bool ok = LevelOne::SelfTest();
     ok = LivingWorld::SelfTest() && ok;
+    {
+        PrototypeWorld conversation(2026);
+        for (auto* site : conversation.level_.Graph().Query<TownSiteActor>())
+        {
+            site->local.x += 10000;
+        }
+        auto residents = conversation.level_.Graph().Query<NpcActor>();
+        for (auto* npc : residents)
+        {
+            npc->local.x += 10000;
+        }
+        conversation.Key('e', true);
+        conversation.Key('e', false);
+        ok &= require(!conversation.DialogueOpen(),
+                      "idle and empty-space interaction never show a dialogue panel");
+        auto* resident = residents.front();
+        auto point = resident->Position();
+        resident->local.x += 45 - point.x;
+        resident->local.y -= point.y;
+        conversation.Key('e', true);
+        conversation.Key('e', false);
+        bool spoken = conversation.DialogueOpen() && conversation.dialogueSpeaker_ == resident->Name();
+        int step = conversation.level_.society.QuestStep();
+        conversation.MouseSkill();
+        conversation.MouseAttack(0, 0, 1280, 800);
+        conversation.Key('e', true);
+        conversation.Key('e', false);
+        ok &= require(spoken && !conversation.DialogueOpen() && conversation.level_.society.QuestStep() == step,
+                      "NPC conversation opens on E and closing it never advances a quest or attacks");
+        std::string longText = "백연: ";
+        for (int i = 0; i < 30; ++i) longText += "마을 사람들의 기억을 이어 이름을 되찾자. ";
+        conversation.OpenDialogue(longText);
+        size_t count = conversation.dialogueLines_.size();
+        conversation.level_.society.dialogue = "다른 상태 메시지";
+        conversation.Key('e', true);
+        conversation.Key('e', false);
+        bool pages = count > 4 && conversation.dialoguePage_ == 1
+                     && conversation.dialogueSpeaker_ == "백연";
+        conversation.Key('w', true);
+        ok &= require(pages && !conversation.DialogueOpen() && conversation.keys_['w'],
+                      "long Korean dialogue paginates without losing text and walking dismisses it");
+        conversation.OpenDialogue("백연: 이제 대화창을 닫아도 목표가 남아 있습니다.");
+        conversation.MouseAttack(825, 371, 960, 600);
+        ok &= require(!conversation.DialogueOpen(),
+                      "dialogue close button uses framebuffer scaling at smaller window sizes");
+    }
     {
         PrototypeWorld items(2026);
         items.Key('w', true);
@@ -3113,6 +3269,7 @@ bool PrototypeWorld::SelfTest()
     {
         journey.Key('e', true);
         journey.Key('e', false);
+        if (journey.DialogueOpen()) journey.CloseMenu();
     };
     travel({150, 0});
     interact();
@@ -3448,6 +3605,7 @@ bool PrototypeWorld::SelfTest()
         route->Move(0, 110);
         route->Key('e', true);
         route->Key('e', false);
+        if (route->DialogueOpen()) route->CloseMenu();
         bool ordered = route->level_.society.story.villageStep == 0;
         bool accessible = true, continued = false;
         for (int index = 0; index < VillageStoryCount; ++index)
@@ -3472,6 +3630,7 @@ bool PrototypeWorld::SelfTest()
                           && Length(target->Position()) < 1 && route->Walkable(0, 0, 12);
             route->Key('e', true);
             route->Key('e', false);
+        if (route->DialogueOpen()) route->CloseMenu();
             ordered &= sim.story.villageStep == index + 1;
             if (index == 7)
             {
@@ -3734,6 +3893,11 @@ void PrototypeWorld::PreviewInventory(bool shop)
         Key('i', true);
         Key('i', false);
     }
+}
+
+void PrototypeWorld::PreviewDialogue()
+{
+    OpenDialogue("백연: 하린이 남긴 기억은 하나의 장소에 갇혀 있지 않아요. 황혼 마을의 전령에게 편지를 전하고, 안개 마을의 기록에서 다음 단서를 찾아보세요. 혼자 기억할 수 없다면 우리가 함께 기억하면 됩니다. 이 이야기가 끝난 뒤에도 왼쪽의 퀘스트 목표를 따라갈 수 있어요.");
 }
 
 void PrototypeWorld::PreviewExpedition()

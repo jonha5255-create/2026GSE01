@@ -864,30 +864,6 @@ void PrototypeWorld::LivingHud(PrototypeRenderer& r)
             ++row;
         }
     }
-    r.Rect(20, h - 148, w - 40, 88, panel);
-    r.Text(34,
-           h - 139,
-           "거래 " + std::to_string(sim.trades) + " / 사냥 " + std::to_string(sim.hunts)
-               + " / 약탈 " + std::to_string(sim.raids)
-               + "   |   주민은 생존·재산·깨달음 목표로 행동합니다.",
-           gold,
-           .66f);
-    std::string dialogueLine;
-    int columns = 0, dialogueRow = 0;
-    for (size_t i = 0; i < sim.dialogue.size();)
-    {
-        unsigned char c = sim.dialogue[i];
-        size_t bytes = c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
-        dialogueLine.append(sim.dialogue, i, bytes);
-        i += bytes;
-        if (++columns >= 82 || i == sim.dialogue.size())
-        {
-            r.Text(34, h - 116 + dialogueRow * 19.f, dialogueLine, white, .60f);
-            dialogueLine.clear();
-            columns = 0;
-            if (++dialogueRow == 3) break;
-        }
-    }
     r.Rect(0, h - 48, w, 48, panel);
     r.Text(22,
            h - 40,
@@ -948,6 +924,37 @@ void PrototypeWorld::DrawTravelMenu(PrototypeRenderer& r)
         r.Text(left + 26, y, name, Color(234, 245, 249), .78f);
         r.Text(left + 48, y + 23, villages[i].mood, Color(159, 191, 205), .58f);
     }
+    r.SetScale(1);
+}
+
+void PrototypeWorld::DrawDialogue(PrototypeRenderer& r)
+{
+    float scale = std::min(1.f, std::min(r.Width() / 1280.f, r.Height() / 800.f));
+    r.SetScale(scale);
+    float w = r.Width() / scale, h = r.Height() / scale;
+    float left = w * .5f - 560, top = h - 334;
+    auto white = Color(245, 248, 250), gold = Color(249, 211, 143);
+    r.Rect(left - 3, top - 3, 1126, 276, Color(96, 130, 147, .95f));
+    r.Rect(left, top, 1120, 270, Color(8, 16, 26, .98f));
+    r.Rect(left, top, 5, 270, gold);
+    r.Text(left + 28, top + 20, dialogueSpeaker_, gold, 1.1f);
+    r.Rect(left + 1000, top + 16, 96, 36, Color(41, 57, 71));
+    r.Text(left + 1010, top + 25, "닫기 ESC", white, .67f);
+    for (size_t row = 0; row < 4; ++row)
+    {
+        size_t line = dialoguePage_ * 4 + row;
+        if (line >= dialogueLines_.size())
+        {
+            break;
+        }
+        r.Text(left + 28, top + 67 + row * 34.f, dialogueLines_[line], white, 1.08f);
+    }
+    size_t pages = (dialogueLines_.size() + 3) / 4;
+    r.Text(left + 28, top + 234,
+           "E / Space / Enter / 대화창 클릭: " + std::string(dialoguePage_ + 1 < pages ? "다음" : "닫기")
+               + "    WASD: 이동하며 닫기", Color(166, 199, 214), .7f);
+    r.Text(left + 1000, top + 234,
+           std::to_string(dialoguePage_ + 1) + " / " + std::to_string(pages), gold, .75f);
     r.SetScale(1);
 }
 

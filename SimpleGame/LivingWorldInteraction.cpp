@@ -273,7 +273,7 @@ bool LivingWorld::Interact(GameplayContext& context)
             dialogue =
                 "가까운 시설이나 주민에게 다가가 E를 누르세요. TAB으로 주민 상태를 확인하세요.";
         }
-        return true;
+        return speaker != nullptr;
     }
     if (InteractVillageStory(*nearest, context))
     {

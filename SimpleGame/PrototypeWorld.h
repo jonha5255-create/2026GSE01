@@ -29,7 +29,8 @@ class PrototypeWorld : private ActorRenderContext
     int ProgressCheckpoint() const;
     bool TravelMenuOpen() const { return portalTown_ >= 0; }
     bool CloseTravelMenu();
-    bool MenuOpen() const { return TravelMenuOpen() || itemPanel_ != ItemPanel::None; }
+    bool DialogueOpen() const { return !dialogueLines_.empty(); }
+    bool MenuOpen() const { return TravelMenuOpen() || itemPanel_ != ItemPanel::None || DialogueOpen(); }
     bool CloseMenu();
     uint32_t Seed() const { return seed_; }
     void Draw(PrototypeRenderer& r);
@@ -45,6 +46,7 @@ class PrototypeWorld : private ActorRenderContext
     void PreviewArena(int region, bool released = false);
     void PreviewVillage(int village, bool menu = false);
     void PreviewStoryVillage(int village);
+    void PreviewDialogue();
     void PreviewInventory(bool shop);
 
   private:
@@ -60,6 +62,12 @@ class PrototypeWorld : private ActorRenderContext
     void TravelToVillage(int village);
     void DrawTravelMenu(PrototypeRenderer& r);
     void DrawItemPanel(PrototypeRenderer& r);
+    void DrawDialogue(PrototypeRenderer& r);
+    void OpenDialogue(const std::string& text);
+    void AdvanceDialogue();
+    std::vector<std::string> dialogueLines_;
+    std::string dialogueSpeaker_;
+    size_t dialoguePage_ = 0;
     void TradeFromPanel(bool buy);
     void ClickItemPanel(int x, int y, int width, int height);
     void EnterBossRoom(int region);
