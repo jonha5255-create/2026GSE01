@@ -280,6 +280,8 @@ namespace Art
             {
                 auto a = right.Point(form.sockets.at("muzzle_R"));
                 auto b = left.Point(form.sockets.at("muzzle_L"));
+                pistolMuzzleRight_ = a;
+                pistolMuzzleLeft_ = b;
                 muzzleBody_ = Times(Add(a, b), .5f);
                 muzzleYaw_ = playerAnimator_.Yaw();
             }
@@ -389,17 +391,19 @@ namespace Art
         {
             if (effect.anchor == "muzzle_socket" && actor.owner == muzzleOwner_)
             {
+                auto muzzle = actor.firingHand > 0 ? pistolMuzzleRight_
+                              : actor.firingHand < 0 ? pistolMuzzleLeft_ : muzzleBody_;
                 float c = std::cos(muzzleYaw_), s = std::sin(muzzleYaw_);
-                actor.anchorOffset = {(muzzleBody_.x * c + muzzleBody_.z * s) * 36,
-                                      (-muzzleBody_.x * s + muzzleBody_.z * c) * 36};
-                actor.anchorHeight = muzzleBody_.y * 36;
+                actor.anchorOffset = {(muzzle.x * c + muzzle.z * s) * 36,
+                                      (-muzzle.x * s + muzzle.z * c) * 36};
+                actor.anchorHeight = muzzle.y * 36;
             }
             else if (effect.kind != WeaponEffectKind::Impact && effect.family != 1)
             {
                 float forward =
                     effect.kind == WeaponEffectKind::Skill && effect.family == 0 ? 0.f : 25.f;
                 actor.anchorOffset = {actor.direction.x * forward, actor.direction.y * forward};
-                actor.anchorHeight = effect.kind == WeaponEffectKind::Skill ? 18.f : 28.f;
+                actor.anchorHeight = effect.kind == WeaponEffectKind::Skill ? 24.f : 32.f;
             }
             actor.anchorResolved = true;
         }
@@ -464,10 +468,31 @@ namespace Art
             }
             yaw += Pi; // Authored gun tracers travel toward Blender +Y / GLB -Z.
         }
+        if (actor.firingHand != 0)
+        {
+            // The authored dual-shot effect shares one mesh; hide the unused barrel's nodes.
+            for (size_t i = 0; i < source.model->nodes.size(); ++i)
+            {
+                const auto& name = source.model->nodes[i].name;
+                if (name.find("_Muzzle1") != std::string::npos
+                    || name.find("_HotCore1") != std::string::npos
+                    || name.find("_Rail1") != std::string::npos
+                    || name.find("_FineRail1") != std::string::npos)
+                {
+                    pose.world[i].v.fill(0);
+                }
+            }
+        }
         float size =
             effect.kind == WeaponEffectKind::Skill ? (effect.family == 0 ? 1.9f : 1.25f) : 1.f;
+        if (effect.family == 4 && effect.kind == WeaponEffectKind::Basic)
+        {
+            offset = RotateX(.5f) * Matrix::TRS({}, {0, 0, 0, 1},
+                                              {float(actor.strokeSide), 1, 1});
+            size *= .9f;
+        }
         size *= 1 + actor.evolution * .08f;
-        float opacity = std::clamp((effect.duration - actor.elapsed) / .10f, 0.f, 1.f);
+        float opacity = actor.Opacity();
         NodeDraw(r,
                  source,
                  effect.file,

@@ -21,18 +21,39 @@
     "family_index": 4,
     "clip": "Mes_Ready",
     "frames": 61,
-    "max_reach_error_m": 0
+    "max_reach_error_m": 0.00045640950589465046,
+    "events": []
   },
   {
     "family_index": 4,
     "clip": "Mes_AttackPrimary",
-    "frames": 37,
-    "max_reach_error_m": 0
+    "frames": 43,
+    "max_reach_error_m": 1.9343386892245462e-09,
+    "events": [
+      {
+        "event": "right_slash",
+        "frame": 15
+      },
+      {
+        "event": "left_slash",
+        "frame": 28
+      }
+    ]
   },
   {
     "family_index": 4,
     "clip": "Mes_AttackSecondary",
-    "frames": 49,
-    "max_reach_error_m": 0
+    "frames": 55,
+    "max_reach_error_m": 1.9343386892245462e-09,
+    "events": [
+      {
+        "event": "cross_cut",
+        "frame": 26
+      },
+      {
+        "event": "opening_cut",
+        "frame": 42
+      }
+    ]
   }
 ]

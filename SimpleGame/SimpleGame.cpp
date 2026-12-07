@@ -498,7 +498,7 @@ namespace
                 {
                     item.StartSwing(target.Position());
                 }
-                int steps = skill ? 20 : family == 0 ? 17 : IsRangedYokai(actor.yokai) ? 3 : 14;
+                int steps = skill ? 20 : family == 0 ? 17 : IsRangedYokai(actor.yokai) ? 3 : 7;
                 for (int i = 0; i < steps; ++i)
                 {
                     tick(scene, services);
@@ -528,6 +528,47 @@ namespace
                 ok = capture(L"yokai-vfx-" + std::to_wstring(family)
                              + (skill ? L"-skill.bmp" : L"-basic.bmp"))
                      && ok;
+            }
+        }
+        {
+            LevelOne scene;
+            auto& actor = scene.Player();
+            auto& item = scene.Weapon();
+            actor.SelectYokai(YokaiForm::Mes);
+            actor.weapon = true;
+            actor.yokaiGrowth[int(YokaiForm::Mes)].level = 9;
+            auto services = scene.Context([](float, float, float) { return true; });
+            item.StartSwing({80, 0});
+            uint64_t uploads = 0;
+            for (int frame = 0; frame <= 24; ++frame)
+            {
+                if (frame == 12)
+                {
+                    item.StartSwing({80, 0});
+                }
+                if (frame % 3 == 0)
+                {
+                    ok = renderer.Begin(720, 600) && ok;
+                    renderer.Rect(0, 0, 720, 600, Color(22, 32, 39));
+                    Point origin{350, 410};
+                    art->Player(renderer, actor, item, origin, 2.2f, actor.animationClock);
+                    for (auto* effect : scene.Graph().Query<WeaponVfxActor>())
+                    {
+                        auto at = effect->Position();
+                        art->Vfx(renderer, *effect,
+                                 {origin.x + (at.x - at.y) * .85f * 2.2f,
+                                  origin.y + (at.x + at.y) * .425f * 2.2f}, 2.2f);
+                    }
+                    renderer.CompositeScene();
+                    ok = capture(L"mes-combo-" + std::to_wstring(frame) + L".bmp") && ok;
+                    auto current = FrameProfiler::Get().Counters().gpuModelUploads;
+                    if (frame >= 9)
+                    {
+                        ok = uploads == current && ok;
+                    }
+                    uploads = current;
+                }
+                tick(scene, services);
             }
         }
         std::cout
@@ -939,6 +980,31 @@ int main(int argc, char** argv)
             + reinterpret_cast<const char*>(glGetString(GL_RENDERER)) + "; framework=GLFW "
             + glfwGetVersionString() + "; swap_interval=" + std::to_string(swapInterval)
             + "; fps_limit=" + std::to_string(fpsLimit));
+    for (int sample = 0; sample < 3; ++sample)
+    {
+        const int levels[] = {1, 5, 10};
+        const int ranks[] = {0, 4, 8};
+        for (int form = 0; form < YokaiCount; ++form)
+        {
+            PlayerActor balance;
+            balance.yokai = YokaiForm(form);
+            balance.weapon = true;
+            balance.level = levels[sample];
+            balance.weaponRank = ranks[sample];
+            balance.yokaiGrowth[form].level = levels[sample];
+            bool ranged = IsRangedYokai(balance.yokai);
+            float damage = ranged ? balance.Damage() : balance.StrikeDamage();
+            float interval = ranged ? balance.Cooldown() : balance.StrikeCooldown();
+            RenderDiagnostics::Get().Event(
+                "weapon_balance",
+                "revision=2026-12-04; form=" + std::to_string(form)
+                    + "; level=" + std::to_string(balance.level)
+                    + "; rank=" + std::to_string(balance.weaponRank)
+                    + "; damage=" + std::to_string(damage)
+                    + "; interval=" + std::to_string(interval)
+                    + "; ideal_dps=" + std::to_string(damage / interval));
+        }
+    }
     std::cout << "OpenGL " << glGetString(GL_VERSION) << " / " << glGetString(GL_RENDERER) << '\n';
     if (platformTest)
     {

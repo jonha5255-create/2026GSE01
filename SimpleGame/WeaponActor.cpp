@@ -25,6 +25,10 @@ bool WeaponActor::CastSkill(GameplayContext& context)
     skillTime = 0;
     skillPulses = 0;
     skillDamage = (skillForm == YokaiForm::Claw ? 13.f : 32.f) + growth.level * 3.f;
+    if (skillForm == YokaiForm::Soryeong)
+    {
+        skillDamage = 12.f + growth.level * 1.5f;
+    }
     growth.skillCooldown = skillForm == YokaiForm::Claw ? 6.f : 8.f;
     float nearest = owner->Range();
     for (auto* npc : context.scene.Query<NpcActor>())
@@ -147,15 +151,15 @@ void WeaponActor::StartSwing(FarmPoint target)
         aim = direction;
     }
     swingSide = -swingSide;
-    swingDuration = owner->yokai == YokaiForm::Claw ? .18f : .42f;
+    bool quick = owner->yokai == YokaiForm::Claw || owner->yokai == YokaiForm::Mes;
+    swingDuration = quick ? .18f : .42f;
     swingTime = swingDuration;
-    BeginAttackAnimation(owner->yokai, owner->yokai == YokaiForm::Claw ? .24f : .50f);
+    BeginAttackAnimation(owner->yokai, quick ? .20f : .50f);
     if (skillTime < 0)
     {
         float contact = owner->yokai == YokaiForm::Sword ? .23f
-                        : owner->yokai == YokaiForm::Mes ? .20f
-                        : animationStroke < 0 ? .20f : .05f;
-        WeaponVfxActor::Spawn(Scene(),
+                        : owner->yokai == YokaiForm::Mes ? .08f : .065f;
+        auto* effect = WeaponVfxActor::Spawn(Scene(),
                               int(owner->yokai),
                               Art::WeaponEffectKind::Basic,
                               Position(),
@@ -163,6 +167,10 @@ void WeaponActor::StartSwing(FarmPoint target)
                               owner->Id(),
                               owner->Evolution(),
                               contact);
+        if (effect)
+        {
+            effect->strokeSide = animationStroke;
+        }
     }
 }
 
@@ -275,23 +283,17 @@ bool WeaponActor::ShootAt(Actor& target, GameplayContext& context)
         return false;
     }
     aim = Unit(Minus(target.Position(), Position()));
-    auto& bullet = context.scene.Spawn<ProjectileActor>(
-        NoActor, FarmPoint{aim.x * 560, aim.y * 560}, owner->Range(), owner->Damage());
-    bullet.SetPosition(Position());
+    FarmPoint origin = Position();
     if (owner->yokai == YokaiForm::Soryeong)
     {
-        // Both pistols converge on the selected target; each carries half the shot damage.
-        FarmPoint side{-aim.y * 7, aim.x * 7};
-        bullet.SetPosition({Position().x + side.x, Position().y + side.y});
-        bullet.damage *= .5f;
-        auto& second = context.scene.Spawn<ProjectileActor>(
-            NoActor, FarmPoint{aim.x * 560, aim.y * 560}, owner->Range(), bullet.damage);
-        second.SetPosition({Position().x - side.x, Position().y - side.y});
-        if (npc && npc->job != NpcJob::Wraith)
-        {
-            second.humanTarget = npc->Id();
-        }
+        pistolHand = -pistolHand;
+        origin.x -= aim.y * 7 * pistolHand;
+        origin.y += aim.x * 7 * pistolHand;
     }
+    auto direction = Unit(Minus(target.Position(), origin));
+    auto& bullet = context.scene.Spawn<ProjectileActor>(
+        NoActor, FarmPoint{direction.x * 560, direction.y * 560}, owner->Range(), owner->Damage());
+    bullet.SetPosition(origin);
     if (npc && npc->job != NpcJob::Wraith)
     {
         bullet.humanTarget = npc->Id();
@@ -299,13 +301,18 @@ bool WeaponActor::ShootAt(Actor& target, GameplayContext& context)
     shotTimer_ = owner->Cooldown();
     muzzleFlash = .12f;
     owner->ApplyShotRecoil(aim);
-    BeginAttackAnimation(owner->yokai, owner->yokai == YokaiForm::Soryeong ? .40f : .20f);
-    WeaponVfxActor::Spawn(Scene(),
+    BeginAttackAnimation(owner->yokai, owner->yokai == YokaiForm::Soryeong
+                                         ? std::min(.18f, owner->Cooldown()) : .20f);
+    auto* effect = WeaponVfxActor::Spawn(Scene(),
                           int(owner->yokai),
                           Art::WeaponEffectKind::Basic,
                           Position(),
                           aim,
                           owner->Id(),
                           owner->Evolution());
+    if (effect && owner->yokai == YokaiForm::Soryeong)
+    {
+        effect->firingHand = pistolHand;
+    }
     return true;
 }

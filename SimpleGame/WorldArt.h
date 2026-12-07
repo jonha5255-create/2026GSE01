@@ -151,6 +151,7 @@ namespace Art
         Pose rifleReady_;
         const YokaiAssets* yokai_ = nullptr;
         Vec3 muzzleBody_;
+        Vec3 pistolMuzzleRight_, pistolMuzzleLeft_;
         float muzzleYaw_ = 0;
         ActorId muzzleOwner_ = NoActor;
     };

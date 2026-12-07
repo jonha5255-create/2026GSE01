@@ -248,6 +248,7 @@ class WeaponActor : public Actor
     float SwingLunge() const;
     float swingTime = 0, swingDuration = .42f;
     int swingSide = 1;
+    int pistolHand = -1;
     FarmPoint aim{1, 0};
     float shotTimer_ = 0, muzzleFlash = 0;
     // Visual playback has its own clock; firingHold only controls movement/recoil.

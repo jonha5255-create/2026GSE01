@@ -21,6 +21,13 @@ namespace Art
             return std::remainder(value, 2 * Pi);
         }
 
+        Vec4 Turn(Vec4 q, float angle)
+        {
+            float s = std::sin(angle / 2), c = std::cos(angle / 2);
+            return {c * q.x + s * q.z, c * q.y + s * q.w,
+                    c * q.z - s * q.x, c * q.w - s * q.y};
+        }
+
         const char* AttackClip(YokaiForm form)
         {
             return form == YokaiForm::Sword  ? "NPC_Attack_Sword"
@@ -158,7 +165,20 @@ namespace Art
                 float progress = std::clamp(elapsed / duration, 0.f, 1.f);
                 if (custom)
                 {
-                    sampleTime_ = progress * info.duration;
+                    float phase = progress;
+                    if (player.yokai == YokaiForm::Mes)
+                    {
+                        // Gather the blades, snap through the crossing, then recover.
+                        float contact = skill ? .25f : .08f;
+                        phase = elapsed <= contact
+                                    ? .52f * Smooth(elapsed / contact)
+                                    : .52f + .48f * Smooth((elapsed - contact) / (duration - contact));
+                        if (!skill && weapon.animationStroke > 0)
+                        {
+                            phase = 1 - phase;
+                        }
+                    }
+                    sampleTime_ = phase * info.duration;
                 }
                 else if (skill && player.yokai == YokaiForm::Sword)
                 {
@@ -210,22 +230,56 @@ namespace Art
                 else if (player.yokai == YokaiForm::Claw && info.events.size() >= 2)
                 {
                     float middle = (info.events[0].time + info.events[1].time) * .5f;
-                    sampleTime_ = weapon.animationStroke < 0
-                                      ? progress * middle
-                                      : middle + progress * (info.duration - middle);
+                    float start = weapon.animationStroke < 0 ? 0 : middle;
+                    float hit = weapon.animationStroke < 0 ? info.events[0].time : info.events[1].time;
+                    float end = weapon.animationStroke < 0 ? middle : info.duration;
+                    sampleTime_ = elapsed <= .065f
+                                      ? start + (hit - start) * Smooth(elapsed / .065f)
+                                      : hit + (end - hit) * Smooth((elapsed - .065f) / (duration - .065f));
                 }
                 else
                 {
                     sampleTime_ = progress * info.duration;
                 }
                 attack_.Sample(model, clip, sampleTime_, false, true, false);
+                if (player.yokai == YokaiForm::Mes)
+                {
+                    for (size_t i = 0; i < model.nodes.size(); ++i)
+                    {
+                        if (model.nodes[i].name == "chest")
+                        {
+                            float twist = (skill ? .22f : .16f * weapon.animationStroke)
+                                          * std::sin(Pi * progress);
+                            attack_.local[i].rotation = Turn(attack_.local[i].rotation, twist);
+                        }
+                    }
+                }
                 attackMask_ = upperBody_;
                 for (auto& value : attackMask_)
                 {
                     // Preserve footwork while moving; stationary attacks may use the full body.
                     value = value > 0 ? 1.f : 1 - moving;
                 }
+                if (!skill && player.yokai == YokaiForm::Soryeong)
+                {
+                    const char* restingArm = weapon.pistolHand > 0 ? "upper_arm.L" : "upper_arm.R";
+                    for (size_t i = 0; i < model.nodes.size(); ++i)
+                    {
+                        for (int node = int(i); node >= 0; node = model.nodes[node].parent)
+                        {
+                            if (model.nodes[node].name == restingArm)
+                            {
+                                attackMask_[i] = 0;
+                                break;
+                            }
+                        }
+                    }
+                }
                 float envelope = Smooth(elapsed / .035f) * Smooth((duration - elapsed) / .075f);
+                if (player.yokai == YokaiForm::Mes)
+                {
+                    envelope = Smooth(elapsed / .015f) * Smooth((duration - elapsed) / .04f);
+                }
                 if (skill && player.yokai == YokaiForm::Ranged)
                 {
                     envelope =
@@ -234,9 +288,10 @@ namespace Art
                 target_.Mix(model, armed_, attack_, envelope, attackMask_, false);
             }
         }
-        if (!transition_.local.empty() && clock - transitionClock_ < .08f)
+        float transitionTime = active && player.yokai == YokaiForm::Mes ? .035f : .08f;
+        if (!transition_.local.empty() && clock - transitionClock_ < transitionTime)
         {
-            output_.Mix(model, transition_, target_, Smooth((clock - transitionClock_) / .08f));
+            output_.Mix(model, transition_, target_, Smooth((clock - transitionClock_) / transitionTime));
         }
         else
         {

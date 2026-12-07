@@ -1,5 +1,7 @@
 # 계약 요괴와 요괴병기 모델링
 
+메스의 쌍검 파지와 공격은 `source/refine_mes_dual_blades.py`에서 마지막으로 다듬습니다. 일반 공격은 1.4초의 대각 베기·역베기, 특수 공격은 1.8초의 교차 베기·벌려 베기입니다. `story_yokai_animations.json`의 타격 프레임을 사용하면 효과와 연결할 수 있습니다. 미리보기는 `Mes_AttackPrimary_refined.gif`, `Mes_AttackSecondary_refined.gif`입니다.
+
 소령·메스 외형 revision 2에서는 금빛 철도 장식과 청록 수술 도구 장식을 각각 사용합니다. 동행 GLB의 `Idle`, `Greet`, `SkillCast` 3개 클립으로 떠 있는 대기, 인사, 스킬 준비 동작을 재생합니다. `Soryeong_Mes_Animated.blend`와 `rigged/Soryeong_Wielder.glb`, `rigged/Mes_Wielder.glb`는 무기를 장착한 캐릭터의 준비·일반 공격·특수 공격 3개 클립을 담습니다. 메스는 좌우 쌍검 형태를 기준으로 파지를 제작했습니다. 두 캐릭터의 이동 모션 연결은 공통 NPC 리그의 걷기·달리기 클립을 사용합니다.
 
 두 요괴의 수정 VFX 원본은 `Soryeong_Mes_VFX.blend`입니다. `vfx/Soryeong_*.glb`, `Mes_*.glb`와 해당 투명 플립북을 갱신했습니다. 소령은 좌우 금색·청색 총구 섬광과 두 줄 철로 궤적, 메스는 시간차로 교차하는 청록 날과 가는 봉합선 궤적을 사용합니다.

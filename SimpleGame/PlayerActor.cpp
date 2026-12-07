@@ -8,6 +8,8 @@ void PlayerActor::SelectYokai(YokaiForm form)
     yokai = form;
     weapon = false;
     weaponRaise = 0;
+    firingHold = 0;
+    recoilVelocity = {};
     transformPhase = 1;
 }
 
@@ -29,32 +31,33 @@ const char* PlayerActor::YokaiName() const
 float PlayerActor::StrikeRange() const
 {
     return weapon && IsRangedYokai(yokai) ? Range()
-           : weapon && yokai == YokaiForm::Mes ? 95.f
+           : weapon && yokai == YokaiForm::Mes ? 75.f
            : weapon && yokai == YokaiForm::Claw ? 65.f
                                                 : 85.f;
 }
 
 float PlayerActor::StrikeCooldown() const
 {
-    return weapon && yokai == YokaiForm::Claw ? .2f
-           : weapon && yokai == YokaiForm::Mes ? .45f : .5f;
+    return weapon && (yokai == YokaiForm::Claw || yokai == YokaiForm::Mes) ? .2f : .5f;
 }
 
 float PlayerActor::StrikeDamage() const
 {
-    return (yokai == YokaiForm::Claw ? 11.f : 24.f) + (level - 1) * 2.f + weaponRank * 3.f
-           + (Companion().level - 1) * 2.f;
+    bool quick = yokai == YokaiForm::Claw || yokai == YokaiForm::Mes;
+    float growth = (level - 1) * 2.f + weaponRank * 3.f + (Companion().level - 1) * 2.f;
+    return quick ? 11.f + growth * .55f : 24.f + growth;
 }
 
 float PlayerActor::Damage() const
 {
-    return 14.f + (level - 1) * 2.5f + weaponRank * 3.5f + (Companion().level - 1) * 2.f;
+    float growth = (level - 1) * 2.5f + weaponRank * 3.5f + (Companion().level - 1) * 2.f;
+    return yokai == YokaiForm::Soryeong ? 6.f + growth * .18f : 40.f + growth;
 }
 
 float PlayerActor::Cooldown() const
 {
-    return std::max(.24f, (yokai == YokaiForm::Soryeong ? .65f : .85f)
-                          - (level - 1) * .055f - weaponRank * .02f);
+    float base = yokai == YokaiForm::Soryeong ? .18f : 1.f;
+    return base * std::max(.55f, 1.f - (level - 1) * .045f - weaponRank * .015f);
 }
 
 float PlayerActor::MaximumHealth() const
@@ -155,6 +158,12 @@ void PlayerActor::Collect(LootKind kind, int amount, GameplayContext& context)
 
 void PlayerActor::ApplyShotRecoil(FarmPoint direction, bool powerful)
 {
+    if (yokai == YokaiForm::Soryeong)
+    {
+        firingHold = 0;
+        recoilVelocity = {};
+        return;
+    }
     firingHold = powerful ? .24f : .16f;
     auto forward = Unit(direction);
     float speed = powerful ? 160.f : 100.f;

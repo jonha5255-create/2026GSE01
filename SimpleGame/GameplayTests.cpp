@@ -21,6 +21,43 @@ bool LevelOne::SelfTest()
     };
     LevelOne a;
     {
+        LevelOne trail;
+        auto services = trail.Context(open);
+        auto& hero = trail.Player();
+        auto& weapon = trail.Weapon();
+        hero.SelectYokai(YokaiForm::Mes);
+        hero.weapon = true;
+        weapon.StartSwing({75, 0});
+        auto effects = trail.Graph().Query<WeaponVfxActor>();
+        auto* effect = effects.empty() ? nullptr : effects.front();
+        bool follow = effect && effect->Opacity() == 0;
+        if (effect)
+        {
+            hero.SetPosition({20, 0});
+            effect->Update(.04f, services);
+            follow &= effect->Position().x == 20 && !effect->released;
+            hero.SetPosition({30, 0});
+            effect->Update(.05f, services);
+            follow &= effect->released && effect->Position().x == 30 && effect->Opacity() > 0;
+            hero.SetPosition({40, 0});
+            effect->Update(.04f, services);
+            follow &= effect->Position().x == 30;
+        }
+        check(follow, "delayed slash follows windup movement then leaves its trail at the release point");
+        int first = weapon.animationStroke;
+        weapon.StartSwing({90, 0});
+        effects = trail.Graph().Query<WeaponVfxActor>();
+        check(weapon.animationStroke == -first && weapon.animationDuration <= hero.StrikeCooldown()
+                  && !effects.empty() && effects.back()->strokeSide == weapon.animationStroke,
+              "Mes alternating cross cuts finish within the attack interval and mirror their VFX");
+        if (effect)
+        {
+            effect->Update(.12f, services);
+        }
+        check(effect && effect->Opacity() == 0 && trail.Graph().Query<WeaponVfxActor>().size() == 1,
+              "fast slash fades and expires before overlapping the next completed attack");
+    }
+    {
         LevelOne vfx;
         auto services = vfx.Context(open);
         auto& hero = vfx.Player();
@@ -125,6 +162,40 @@ bool LevelOne::SelfTest()
         LevelOne growth;
         auto services = growth.Context(open);
         auto& hero = growth.Player();
+        auto& weapon = growth.Weapon();
+        FarmPoint displacement{};
+        services.movePlayer = [&](float x, float y)
+        {
+            displacement.x += x;
+            displacement.y += y;
+        };
+        hero.ApplyShotRecoil({1, 0}, true);
+        hero.SelectYokai(YokaiForm::Soryeong);
+        hero.weapon = true;
+        auto& target = growth.SpawnEnemy({100, 0});
+        bool fired = weapon.ShootAt(target, services);
+        hero.Update(.1f, services);
+        check(fired && hero.firingHold == 0 && Length(hero.recoilVelocity) == 0
+                  && Length(displacement) == 0,
+              "pistol selection clears previous recoil and normal firing never pushes the player");
+        hero.moveInput = {1, 0};
+        hero.Update(.1f, services);
+        check(Length(displacement) >= hero.MoveSpeed() * .099f,
+              "pistol firing does not interrupt walking");
+        displacement = {};
+        hero.moveInput = {};
+        hero.yokaiGrowth[int(YokaiForm::Soryeong)].level = 3;
+        bool cast = weapon.CastSkill(services);
+        weapon.Update(.26f, services);
+        hero.Update(.1f, services);
+        check(cast && weapon.skillPulses == 1 && hero.firingHold == 0
+                  && Length(hero.recoilVelocity) == 0 && Length(displacement) == 0,
+              "pistol burst skill also has no displacement or movement hold");
+    }
+    {
+        LevelOne growth;
+        auto services = growth.Context(open);
+        auto& hero = growth.Player();
         hero.SelectYokai(YokaiForm::Sword);
         hero.weapon = true;
         check(!growth.Weapon().CastSkill(services), "yokai skills are locked before level three");
@@ -165,9 +236,21 @@ bool LevelOne::SelfTest()
         target.health = target.maximumHealth = 500;
         if (form == YokaiForm::Soryeong)
         {
-            check(weapon.ShootAt(target, services)
-                      && combat.Graph().Query<ProjectileActor>().size() == 2,
-                  "Soryeong dual pistols launch two real projectiles");
+            bool first = weapon.ShootAt(target, services);
+            auto bullets = combat.Graph().Query<ProjectileActor>();
+            int hand = weapon.pistolHand;
+            float firstY = first && !bullets.empty() ? bullets[0]->Position().y : 0;
+            check(first && bullets.size() == 1 && bullets[0]->damage == hero.Damage(),
+                  "Soryeong fires one low-damage projectile per trigger");
+            bool blocked = !weapon.ShootAt(target, services) && weapon.pistolHand == hand;
+            weapon.shotTimer_ = 0;
+            bool second = weapon.ShootAt(target, services);
+            bullets = combat.Graph().Query<ProjectileActor>();
+            auto effects = combat.Graph().Query<WeaponVfxActor>();
+            check(blocked && second && bullets.size() == 2 && weapon.pistolHand == -hand
+                      && bullets[1]->Position().y * firstY < 0
+                      && effects.back()->firingHand == -hand,
+                  "pistols alternate hands and muzzle effects only on successful shots");
         }
         else
         {
@@ -188,6 +271,32 @@ bool LevelOne::SelfTest()
         weapon.Update(.01f, services);
         check(weapon.skillTime < 0 && hero.Companion().level == 1,
               "switching from new yokai cancels its skill without sharing growth");
+    }
+    {
+        PlayerActor hero;
+        hero.weapon = true;
+        bool balanced = true;
+        for (int level : {1, 10})
+        {
+            hero.level = level;
+            hero.weaponRank = level == 1 ? 0 : 8;
+            for (auto& growth : hero.yokaiGrowth)
+            {
+                growth.level = level;
+            }
+            hero.yokai = YokaiForm::Ranged;
+            float rifleDamage = hero.Damage(), rifleInterval = hero.Cooldown();
+            hero.yokai = YokaiForm::Soryeong;
+            balanced &= hero.Damage() < rifleDamage && hero.Cooldown() < rifleInterval;
+            balanced &= hero.Damage() / hero.Cooldown() < rifleDamage / rifleInterval;
+            hero.yokai = YokaiForm::Claw;
+            float clawDamage = hero.StrikeDamage(), clawInterval = hero.StrikeCooldown();
+            hero.yokai = YokaiForm::Mes;
+            balanced &= hero.StrikeDamage() == clawDamage && hero.StrikeCooldown() == clawInterval;
+            hero.yokai = YokaiForm::Sword;
+            balanced &= hero.StrikeDamage() > clawDamage && hero.StrikeCooldown() > clawInterval;
+        }
+        check(balanced, "weapon damage and speed roles remain distinct at base and maximum growth");
     }
     for (auto form : {YokaiForm::Ranged, YokaiForm::Claw})
     {
