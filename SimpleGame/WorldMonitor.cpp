@@ -375,6 +375,9 @@ std::string WorldMonitor::Snapshot(const LevelOne& level,
         << ",\"goods\":" << sim.goods << "}"
         << ",\"quest\":{\"stage\":" << sim.QuestStage() << ",\"step\":" << sim.QuestStep()
         << ",\"objective\":" << Quote(sim.Objective())
+        << ",\"destinationVillage\":" << sim.StoryTargetVillage()
+        << ",\"chapterTitle\":" << Quote(sim.ChapterTitle())
+        << ",\"villageStep\":" << sim.story.villageStep
         << ",\"complete\":" << Boolean(sim.story.harinRescued) << "}}";
     return out.str();
 }

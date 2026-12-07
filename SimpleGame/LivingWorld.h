@@ -41,7 +41,9 @@ enum class TownSite
     Signal,
     Station,
     ArenaGate,
-    VillagePortal
+    VillagePortal,
+    StoryWitness,
+    StoryRecord
 };
 
 struct StoryProgress
@@ -54,6 +56,8 @@ struct StoryProgress
          caseClosed = false;
     int suppliesDelivered = 0;
     bool harinRescued = false;
+    int villageStep = 0;
+    bool soryeongContracted = false, mesContracted = false, learnedMukOrigin = false;
 };
 
 enum class ArenaPattern { None, Circle, Charge, Pounce, Fan, Cross, Ring, BloodSeal, Poison, Core };
@@ -223,6 +227,11 @@ class LivingWorld
     std::string Objective() const;
     int QuestStep() const;
     int QuestStage() const;
+    int VillageQuestIndex() const;
+    int StoryTargetVillage() const;
+    std::string ChapterTitle() const;
+    std::pair<int, int> ChapterProgress() const;
+    bool InteractVillageStory(const TownSiteActor& site, GameplayContext& context);
     void RestoreGuardian(SceneGraph& graph);
     void SpawnArenaBoss(SceneGraph& graph, ActorId parent, int region);
     float LimitArenaDamage(NpcActor& boss, float damage);

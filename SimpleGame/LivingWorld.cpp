@@ -167,7 +167,8 @@ const char* LivingWorld::SiteName(TownSite site)
                                   "사라진 승강장 신호",
                                   "존재하지 않는 역",
                                   "보스방 입구",
-                                  "마을 이동 포탈"};
+                                  "마을 이동 포탈",
+                                  "마을의 증언", "기억 기록함"};
     return names[int(site)];
 }
 
@@ -353,6 +354,15 @@ void LivingWorld::Initialize(SceneGraph& graph, uint32_t seed)
         {
             graph.Spawn<TownSiteActor>(settlement->Id(), TownSite::Market).local = {-25, 0};
             graph.Spawn<TownSiteActor>(settlement->Id(), TownSite::Clinic).local = {0, -25};
+        }
+        if (village != 0)
+        {
+            auto& witness = graph.Spawn<TownSiteActor>(settlement->Id(), TownSite::StoryWitness);
+            witness.local = {0, 140};
+            witness.villageIndex = village;
+            auto& record = graph.Spawn<TownSiteActor>(settlement->Id(), TownSite::StoryRecord);
+            record.local = {0, -90};
+            record.villageIndex = village;
         }
         const NpcJob roles[] = {NpcJob::Hunter,
                                 NpcJob::Merchant,

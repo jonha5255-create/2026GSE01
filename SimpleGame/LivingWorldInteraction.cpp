@@ -4,6 +4,7 @@
 #include "GameplayActors.h"
 #include "RenderDiagnostics.h"
 #include "WorldTypes.h"
+#include "VillageStory.h"
 #include <algorithm>
 
 namespace
@@ -37,15 +38,9 @@ void LivingWorld::AdvanceStory(TownSite site)
             {
                 dialogue = "하린: 내 이름을 기억해 줘서 고마워. 이제 같이 돌아가자.";
             }
-            else if (story.caseClosed && bossRelics == 7)
-            {
-                story.harinRescued = true;
-                gold += 100;
-                dialogue = "하린: 서진아, 이제 내 이름이 들려. 세 유물로 역의 봉인을 풀었구나.";
-            }
             else if (story.caseClosed)
             {
-                dialogue = "묵: 하린이 봉인 너머에 있어. 봉인을 풀려면 삼역의 유물이 필요해.";
+                dialogue = "묵: 기억은 이곳에만 갇힌 게 아니야. 일곱 마을의 증언을 이어야 해. 포탈로 다음 마을의 전령을 찾아가자.";
             }
             else if (!story.gateOpened)
             {
@@ -96,13 +91,13 @@ void LivingWorld::AdvanceStory(TownSite site)
         }
         else if (story.caseClosed)
         {
-            dialogue = "백연: 포탈로 황혼·안개·잿빛 마을을 찾아가 세 유물을 모으세요.";
+            dialogue = "백연: 하린은 마을들을 잇는 기억의 길을 남겼어요. " + std::string(VillageLayouts()[StoryTargetVillage()].name) + "의 증언을 확인하세요.";
         }
         else if (story.weaponAwakened)
         {
             story.caseClosed = true;
             gold += 80;
-            dialogue = "백연: 황혼·안개·잿빛 마을의 봉인을 조사하세요. 마을 포탈을 이용하세요. 보상 80전.";
+            dialogue = "백연: 이 기억은 끝이 아니라 편지의 첫 장이에요. 황혼 마을의 전령이 다음 장을 가지고 있어요. 포탈로 찾아가세요. 보상 80전.";
         }
         else if (story.mukContracted && story.hunted >= 3 && !story.reported)
         {
@@ -278,6 +273,10 @@ bool LivingWorld::Interact(GameplayContext& context)
             dialogue =
                 "가까운 시설이나 주민에게 다가가 E를 누르세요. TAB으로 주민 상태를 확인하세요.";
         }
+        return true;
+    }
+    if (InteractVillageStory(*nearest, context))
+    {
         return true;
     }
     if (nearest->site == TownSite::ArenaGate)
@@ -568,26 +567,30 @@ int LivingWorld::QuestStep() const
     {
         return 14;
     }
-    if (bossRelics != 7)
-    {
-        return 15;
-    }
-    return story.harinRescued ? 17 : 16;
+    return 15 + VillageQuestIndex();
 }
 
 int LivingWorld::QuestStage() const
 {
-    return story.caseClosed ? 3 : story.reported ? 2 : 1;
+    return StoryTargetVillage() + 1;
 }
 
 bool LivingWorld::CombatQuest() const
 {
     const int step = QuestStep();
-    return step == 5 || step == 11 || (step == 15 && arenaBoss != NoActor);
+    int index = VillageQuestIndex();
+    return step == 5 || step == 11
+           || (story.caseClosed && index < VillageStoryCount
+               && VillageStoryQuests()[index].kind == VillageObjectiveKind::Boss);
 }
 
 std::string LivingWorld::Objective() const
 {
+    if (story.caseClosed)
+    {
+        int index = VillageQuestIndex();
+        return index < VillageStoryCount ? VillageStoryQuests()[index].objective : "하린의 귀환 / 마을 탐험 계속";
+    }
     static const char* objectives[] = {"야외 사진 흔적 조사",
                                        "학교 기록함에서 학생증 찾기",
                                        "백연에게 학생증 전달",
@@ -626,11 +629,14 @@ std::string LivingWorld::Objective() const
 
 std::string LivingWorld::QuestInstruction() const
 {
-    if (QuestStep() == 15)
+    if (story.caseClosed && !story.harinRescued)
     {
-        int region = !(bossRelics & 1) ? 0 : !(bossRelics & 2) ? 1 : 2;
-        return std::string("포탈 → ") + VillageLayouts()[BossArenas[region].village].name
-               + " → 보스방에서 E";
+        int index = VillageQuestIndex();
+        if (index < VillageStoryCount)
+        {
+            return "포탈 → " + std::string(VillageLayouts()[StoryTargetVillage()].name)
+                   + (CombatQuest() ? " → 보스방에서 E" : " → 금색 목표에서 E");
+        }
     }
     if (CombatQuest())
     {
@@ -654,7 +660,7 @@ std::string LivingWorld::QuestInstruction() const
 ActorId LivingWorld::QuestTarget(const SceneGraph& graph) const
 {
     int step = QuestStep();
-    if (step == 17)
+    if (story.harinRescued)
     {
         return NoActor;
     }
@@ -678,19 +684,24 @@ ActorId LivingWorld::QuestTarget(const SceneGraph& graph) const
         }
         return target;
     }
-    if (step == 15)
+    if (story.caseClosed)
     {
-        auto* boss = graph.Get<NpcActor>(arenaBoss);
-        if (boss && Alive(*boss))
+        int index = VillageQuestIndex();
+        if (index >= VillageStoryCount) return NoActor;
+        const auto& quest = VillageStoryQuests()[index];
+        if (quest.kind == VillageObjectiveKind::Boss)
         {
-            return boss->Id();
+            auto* boss = graph.Get<NpcActor>(arenaBoss);
+            if (boss && Alive(*boss)) return boss->Id();
         }
-        int region = !(bossRelics & 1) ? 0 : !(bossRelics & 2) ? 1 : 2;
-        for (auto* gate : graph.Query<TownSiteActor>())
+        for (auto* site : graph.Query<TownSiteActor>())
         {
-            if (gate->bossRegion == region)
+            if (quest.kind == VillageObjectiveKind::Boss ? site->bossRegion == quest.bossRegion
+                : site->villageIndex == quest.village
+                  && site->site == (quest.kind == VillageObjectiveKind::Record
+                                        ? TownSite::StoryRecord : TownSite::StoryWitness))
             {
-                return gate->Id();
+                return site->Id();
             }
         }
         return NoActor;

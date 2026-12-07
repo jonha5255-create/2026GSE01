@@ -156,7 +156,7 @@ bool LivingWorld::SelfTest()
     sim.Initialize(level.Graph(), 2026);
     auto context = level.Context(clear);
     auto citizens = level.Graph().Query<NpcActor>();
-    check(citizens.size() == 213 && level.Graph().Query<TownSiteActor>().size() == 31
+    check(citizens.size() == 213 && level.Graph().Query<TownSiteActor>().size() == 43
               && level.Graph().Query<TownActor>().size() == 7,
           "living world spawns bounded citizens and town facilities as actors");
     {
@@ -214,21 +214,35 @@ bool LivingWorld::SelfTest()
               "recovering Harin memory permanently strengthens the companion");
         quests.Interact(tutorialContext);
         int reward = quests.gold;
-        quests.Interact(tutorialContext);
-        check(quests.story.caseClosed && quests.gold == reward && quests.QuestStage() == 3
+        quests.AdvanceStory(TownSite::Archive);
+        check(quests.story.caseClosed && quests.gold == reward && quests.QuestStage() == 2
                   && quests.QuestStep() == 15,
-              "expedition completion grants rewards once and opens stage three");
+              "expedition completion grants rewards once and routes to the next village");
         quests.AdvanceStory(TownSite::Station);
         check(!quests.story.harinRescued, "station seal requires all three relics");
         quests.bossRelics = 7;
         auto* rescue = tutorial.Graph().Get<TownSiteActor>(quests.QuestTarget(tutorial.Graph()));
-        check(quests.QuestStep() == 16 && rescue && rescue->site == TownSite::Station,
-              "all relics route the player to the final station");
+        check(quests.QuestStep() == 15 && rescue && rescue->site == TownSite::StoryWitness
+                  && rescue->villageIndex == 1,
+              "relic collection does not bypass village testimonies");
+        for (int i = 0; i < 15 && !quests.story.harinRescued; ++i)
+        {
+            auto* evidence = tutorial.Graph().Get<TownSiteActor>(quests.QuestTarget(tutorial.Graph()));
+            if (evidence)
+            {
+                auto position = evidence->Position();
+                evidence->local.x -= position.x;
+                evidence->local.y += 10 - position.y;
+            }
+            quests.Interact(tutorialContext);
+        }
+        int finishedGold = quests.gold;
         quests.Interact(tutorialContext);
-        quests.Interact(tutorialContext);
-        check(quests.story.harinRescued && quests.QuestStep() == 17
-                  && quests.gold == reward + 100 && quests.QuestTarget(tutorial.Graph()) == NoActor,
-              "rescuing Harin completes the campaign and pays the reward once");
+        check(quests.story.harinRescued && quests.QuestStep() == 30
+                  && quests.story.soryeongContracted && quests.story.mesContracted
+                  && quests.story.learnedMukOrigin && finishedGold == reward + 280
+                  && quests.gold == finishedGold && quests.QuestTarget(tutorial.Graph()) == NoActor,
+              "seven village story restores Harin after testimony and pays each reward once");
     }
 
     NpcActor merchant("seller", NpcJob::Merchant), hunter("buyer", NpcJob::Hunter);

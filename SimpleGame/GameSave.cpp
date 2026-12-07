@@ -13,12 +13,12 @@
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     StoryProgress, homeInvestigated, hasHarinStudentCard, metRecorder, mukContracted,
     mukSync, hunted, reported, relayAligned, signalDecoded, gateOpened, guardianDefeated,
-    echoRecovered, weaponAwakened, caseClosed, suppliesDelivered, harinRescued)
+    echoRecovered, weaponAwakened, caseClosed, suppliesDelivered, harinRescued, villageStep, soryeongContracted, mesContracted, learnedMukOrigin)
 
 namespace
 {
     using Json = nlohmann::json;
-    constexpr int SaveVersion = 4;
+    constexpr int SaveVersion = 5;
 
     int ReadInt(const Json& object, const char* key, int low, int high)
     {
@@ -102,7 +102,12 @@ std::unique_ptr<PrototypeWorld> PrototypeWorld::LoadGame(const std::filesystem::
         const auto& stored = save.at("campaign");
         auto& campaign = world->level_.society;
         campaign.story = stored.at("story").get<StoryProgress>();
+        if (version < 5 && campaign.story.harinRescued)
+        {
+            campaign.story.villageStep = 15;
+        }
         const Json story = campaign.story;
+        ReadInt(story, "villageStep", 0, 15);
         ReadInt(story, "mukSync", 0, 100);
         ReadInt(story, "hunted", 0, INT_MAX);
         ReadInt(story, "suppliesDelivered", 0, 2);

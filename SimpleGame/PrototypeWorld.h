@@ -44,6 +44,7 @@ class PrototypeWorld : private ActorRenderContext
     void PreviewRuins();
     void PreviewArena(int region, bool released = false);
     void PreviewVillage(int village, bool menu = false);
+    void PreviewStoryVillage(int village);
     void PreviewInventory(bool shop);
 
   private:

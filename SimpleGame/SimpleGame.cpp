@@ -1147,6 +1147,13 @@ int main(int argc, char** argv)
             }
             world->PreviewVillage(6, true);
             ok = Snapshot(L"village-portal-menu.bmp") && ok;
+            for (int village = 1; village < 7; ++village)
+            {
+                world = std::make_unique<PrototypeWorld>(2026);
+                world->PreviewStoryVillage(village);
+                auto file = L"village-story-" + std::to_wstring(village) + L".bmp";
+                ok = Snapshot(file.c_str()) && ok;
+            }
             for (bool shop : {false, true})
             {
                 world = std::make_unique<PrototypeWorld>(2026);

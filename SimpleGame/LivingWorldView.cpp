@@ -470,13 +470,18 @@ void PrototypeWorld::Draw(const TownSiteActor& site)
         r.Text(p.x - 26 * z, p.y - 80 * z, "지워진 역", ink, .6f * z);
     }
     std::string label = LivingWorld::SiteName(site.site);
+    if (site.site == TownSite::StoryWitness || site.site == TownSite::StoryRecord)
+    {
+        label = level_.society.QuestTarget(level_.Graph()) == site.Id()
+                    ? level_.society.Objective() : LivingWorld::SiteName(site.site);
+    }
     if (site.bossRegion >= 0)
     {
         const auto& sim = level_.society;
         label = std::string(BossArenas[site.bossRegion].name)
                 + (sim.bossRelics & (1u << site.bossRegion) ? " / E 재도전"
-                   : sim.QuestStage() == 3                ? " / E 보스방 진입"
-                                                          : " / 3장에 개방");
+                   : sim.story.caseClosed                ? " / E 보스방 진입"
+                                                          : " / 잔명 사건 후 개방");
     }
     r.Text(p.x - 40 * z, p.y + 9 * z, label, ink, .62f * z);
     if (site.site == TownSite::Market)
@@ -551,14 +556,11 @@ void PrototypeWorld::LivingHud(PrototypeRenderer& r)
     bool complete = sim.story.harinRescued;
     int step = sim.QuestStep();
     int stage = sim.QuestStage();
-    const int stageStart[] = {1, 7, 15};
-    const int stageLength[] = {6, 8, 2};
-    const char* stageTitle[] = {"1장  하린의 흔적", "2장  지워진 역", "3장  하린의 귀환"};
-    const int count = stageLength[stage - 1];
-    const int current = step - stageStart[stage - 1];
+    const auto progress = sim.ChapterProgress();
+    const int current = progress.first, count = progress.second;
     r.Rect(20, 109, 340, 190, panel);
     r.Rect(20, 109, 4, 190, gold);
-    r.Text(34, 120, stageTitle[stage - 1], gold, .8f);
+    r.Text(34, 120, sim.ChapterTitle(), gold, .8f);
     r.Text(34,
            148,
            complete ? "스토리 완료" : "목표 " + std::to_string(current + 1) + " / " + std::to_string(count),
@@ -607,9 +609,9 @@ void PrototypeWorld::LivingHud(PrototypeRenderer& r)
     {
         r.Text(34, 439, "완료: 150전 / 경험치 120 지급", cyan, .58f);
     }
-    else if (stage < 3)
+    else if (!sim.story.caseClosed)
     {
-        r.Text(34, 439, "3장부터 보스방을 조사할 수 있습니다.", muted, .58f);
+        r.Text(34, 439, "잔명 사건 후 각 마을에서 단서를 모으세요.", muted, .58f);
     }
     else
     {
@@ -870,7 +872,22 @@ void PrototypeWorld::LivingHud(PrototypeRenderer& r)
                + "   |   주민은 생존·재산·깨달음 목표로 행동합니다.",
            gold,
            .66f);
-    r.Text(34, h - 106, sim.dialogue, white, .66f);
+    std::string dialogueLine;
+    int columns = 0, dialogueRow = 0;
+    for (size_t i = 0; i < sim.dialogue.size();)
+    {
+        unsigned char c = sim.dialogue[i];
+        size_t bytes = c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+        dialogueLine.append(sim.dialogue, i, bytes);
+        i += bytes;
+        if (++columns >= 82 || i == sim.dialogue.size())
+        {
+            r.Text(34, h - 116 + dialogueRow * 19.f, dialogueLine, white, .60f);
+            dialogueLine.clear();
+            columns = 0;
+            if (++dialogueRow == 3) break;
+        }
+    }
     r.Rect(0, h - 48, w, 48, panel);
     r.Text(22,
            h - 40,
@@ -913,6 +930,10 @@ void PrototypeWorld::DrawTravelMenu(PrototypeRenderer& r)
             r.Rect(left + 14, y - 7, 592, 52, Color(33, 70, 85));
         }
         std::string name = std::to_string(i + 1) + "  " + villages[i].name;
+        if (!level_.society.story.harinRescued && i == level_.society.StoryTargetVillage())
+        {
+            name += " [스토리 목적지]";
+        }
         if (i == portalTown_)
         {
             name += "  (현재 마을)";

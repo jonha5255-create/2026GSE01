@@ -3,6 +3,7 @@
 #include "RenderDiagnostics.h"
 #include "WorldMonitor.h"
 #include "WorldArt.h"
+#include "VillageStory.h"
 #include <algorithm>
 #include <chrono>
 #include <fstream>
@@ -653,7 +654,9 @@ void PrototypeWorld::TravelToVillage(int village)
     level_.Player().firingHold = 0;
     CloseTravelMenu();
     Relocate(arrival);
-    level_.society.dialogue = std::string(layout.name) + "에 도착했습니다. " + layout.mood;
+    level_.society.dialogue = std::string(layout.name) + "에 도착했습니다. " + layout.mood
+                              + (level_.society.StoryTargetVillage() == village
+                                     ? " / 현재 목표: " + level_.society.Objective() : "");
     RenderDiagnostics::Get().Event("village_portal", "destination=" + std::to_string(village));
 }
 
@@ -3300,9 +3303,12 @@ bool PrototypeWorld::SelfTest()
     {
         const auto& arena = BossArenas[region];
         journey.Relocate({arena.cx, arena.cy, ArenaCenter, ArenaGate + 12});
-        auto* gate = journey.level_.Graph().Get<TownSiteActor>(
-            expedition.QuestTarget(journey.level_.Graph()));
-        arenasOpened &= gate && gate->bossRegion == region;
+        TownSiteActor* gate = nullptr;
+        for (auto* candidate : journey.level_.Graph().Query<TownSiteActor>())
+        {
+            if (candidate->bossRegion == region) gate = candidate;
+        }
+        arenasOpened &= gate != nullptr;
         if (region == 0)
         {
             expedition.story.caseClosed = false;
@@ -3397,9 +3403,10 @@ bool PrototypeWorld::SelfTest()
     ok &= require(roomRecovery && roomSave, "boss retry and relaunch preserve quest relics and awakening rewards");
     auto* finalStation = journey.level_.Graph().Get<TownSiteActor>(
         expedition.QuestTarget(journey.level_.Graph()));
-    ok &= require(relicsAdvanced && expedition.QuestStep() == 16 && finalStation
-                      && finalStation->site == TownSite::Station,
-                  "defeating the three room bosses unlocks the station rescue");
+    ok &= require(relicsAdvanced && expedition.QuestStep() == 15 && finalStation
+                      && finalStation->site == TownSite::StoryWitness
+                      && finalStation->villageIndex == 1,
+                  "defeating room bosses preserves the required village testimony sequence");
     const int goldBeforeReplay = expedition.gold;
     const int goodsBeforeReplay = expedition.goods;
     interact();
@@ -3427,12 +3434,67 @@ bool PrototypeWorld::SelfTest()
             replay.UpdateNpc(*replayBoss, 3.f, replayContext);
             interact();
             replayWorks &= !journey.overworld_ && expedition.bossRelics == 7
-                           && expedition.QuestStep() == 16
+                           && expedition.QuestStep() == 15
                            && expedition.gold == goldBeforeReplay + 85
                            && expedition.goods == goodsBeforeReplay + 6;
         }
     }
     ok &= require(replayWorks, "cleared boss rooms replay both phases and grant only regular loot");
+    {
+        auto route = std::make_unique<PrototypeWorld>(2026);
+        route->level_.society.story = expedition.story;
+        route->level_.society.bossRelics = 0;
+        route->TravelToVillage(6);
+        route->Move(0, 110);
+        route->Key('e', true);
+        route->Key('e', false);
+        bool ordered = route->level_.society.story.villageStep == 0;
+        bool accessible = true, continued = false;
+        for (int index = 0; index < VillageStoryCount; ++index)
+        {
+            const auto& quest = VillageStoryQuests()[index];
+            auto& sim = route->level_.society;
+            ordered &= sim.VillageQuestIndex() == index;
+            if (quest.kind == VillageObjectiveKind::Boss)
+            {
+                auto* gate = route->level_.Graph().Get<TownSiteActor>(sim.QuestTarget(route->level_.Graph()));
+                ordered &= gate && gate->bossRegion == quest.bossRegion;
+                sim.bossRelics |= 1u << quest.bossRegion;
+                continue;
+            }
+            const auto& village = VillageLayouts()[quest.village];
+            Location destination{village.x, village.y, 90,
+                                 90.0 + (quest.kind == VillageObjectiveKind::Witness ? 140 : -90)};
+            destination.Normalize();
+            route->Relocate(destination);
+            auto* target = route->level_.Graph().Get<TownSiteActor>(sim.QuestTarget(route->level_.Graph()));
+            accessible &= target && target->villageIndex == quest.village
+                          && Length(target->Position()) < 1 && route->Walkable(0, 0, 12);
+            route->Key('e', true);
+            route->Key('e', false);
+            ordered &= sim.story.villageStep == index + 1;
+            if (index == 7)
+            {
+                try
+                {
+                    route->SaveGame(saveTest);
+                    route = LoadGame(saveTest, true);
+                    continued = route->level_.society.story.villageStep == 8
+                                && route->level_.society.story.soryeongContracted
+                                && route->level_.society.story.mesContracted
+                                && route->level_.society.StoryTargetVillage() == 4;
+                }
+                catch (...) { continued = false; }
+            }
+        }
+        auto& result = route->level_.society;
+        ok &= require(ordered && accessible,
+                      "E interactions across six destination villages require ordered evidence and reachable markers");
+        ok &= require(continued && result.story.harinRescued && result.story.learnedMukOrigin
+                          && result.QuestStep() == 30 && result.QuestTarget(route->level_.Graph()) == NoActor,
+                      "village campaign resumes saved testimony and completes in Dawn village");
+        std::filesystem::remove(saveTest, ignored);
+    }
     PrototypeWorld skillInput(2026);
     skillInput.level_.Player().weapon = true;
     skillInput.level_.Player().yokaiGrowth[0].level = 3;
@@ -3619,6 +3681,22 @@ void PrototypeWorld::PreviewVillage(int village, bool menu)
         OpenVillagePortal();
     }
     cameraLag_ = {};
+}
+
+void PrototypeWorld::PreviewStoryVillage(int village)
+{
+    auto& story = level_.society.story;
+    story.caseClosed = true;
+    for (int i = 0; i < VillageStoryCount; ++i)
+    {
+        if (VillageStoryQuests()[i].village == village)
+        {
+            story.villageStep = i;
+            break;
+        }
+    }
+    PreviewVillage(village);
+    level_.society.dialogue = "전령: " + level_.society.Objective() + ". 금색 목표에서 E로 이야기를 확인하세요.";
 }
 
 void PrototypeWorld::PreviewInventory(bool shop)
