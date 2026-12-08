@@ -148,6 +148,8 @@ class ProjectileActor : public Actor
 
     FarmPoint velocity;
     ActorId humanTarget = NoActor;
+    ActorId sourceNpc = NoActor, npcTarget = NoActor;
+    bool targetsPlayer = false;
     float traveled = 0, range = 320, damage = 14;
 };
 

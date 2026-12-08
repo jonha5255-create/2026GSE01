@@ -267,7 +267,7 @@ namespace
         else if (initialized && world && button == GLFW_MOUSE_BUTTON_RIGHT && state == GLFW_PRESS)
         {
             RenderDiagnostics::Get().Event("mouse_skill", "right_button_down");
-            world->MouseSkill();
+            world->MouseRight(x, y, width, height);
         }
     }
 
@@ -1078,6 +1078,42 @@ int main(int argc, char** argv)
             world->Update(1.f / 60);
         }
         bool ok = renderer.VerifyMeshCache();
+        {
+            auto art = Art::WorldArt::Shared();
+            NpcActor walker("검 사냥꾼", NpcJob::Hunter), archer("활 사냥꾼", NpcJob::Hunter);
+            archer.rangedCombat = true;
+            std::vector<unsigned char> first;
+            bool changed = false, reused = true;
+            for (int frame = 0; frame < 12; ++frame)
+            {
+                float clock = frame * .07f;
+                walker.animationClock = archer.animationClock = clock;
+                walker.locomotionTime = clock;
+                walker.moveBlend = frame < 6 ? 1.f : std::max(0.f, 1.f - (frame - 5) * .2f);
+                archer.moveBlend = 0;
+                archer.attackTime = clock;
+                walker.attackTime = frame >= 6 ? clock - .42f : -1;
+                ok = renderer.Begin(960, 600) && ok;
+                renderer.Rect(0, 0, 960, 600, Color(20, 29, 36));
+                art->Npc(renderer, walker, {300, 420}, 2.2f, clock);
+                art->Npc(renderer, archer, {640, 420}, 2.2f, clock);
+                renderer.CompositeScene();
+                renderer.Flush();
+                auto file = ExecutableDirectory() + L"npc-motion-" + std::to_wstring(frame) + L".bmp";
+                ok = renderer.Capture(file) && ok;
+                std::vector<unsigned char> pixels(960 * 600 * 3);
+                glReadBuffer(GL_BACK);
+                glReadPixels(0, 0, 960, 600, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+                if (frame == 0) first = pixels;
+                if (frame == 5) changed = first != pixels;
+                auto count = FrameProfiler::Get().Counters().gpuModelUploads;
+                if (frame > 0) reused &= count == 0;
+            }
+            bool pass = changed && reused && glGetError() == GL_NO_ERROR;
+            std::cout << (pass ? "PASS " : "FAIL ")
+                      << "NPC locomotion and attack poses animate while reusing immutable GPU meshes\n";
+            ok &= pass;
+        }
         ok = Art::WorldArt::Shared()->VerifyBuildingPlacement() && ok;
         ok = Art::WorldArt::Shared()->VerifyBossBuildings(renderer) && ok;
         ok = Art::WorldArt::Shared()->VerifyBossFootprints(renderer) && ok;
@@ -1149,6 +1185,16 @@ int main(int argc, char** argv)
             ok = Snapshot(L"village-portal-menu.bmp") && ok;
             world = std::make_unique<PrototypeWorld>(2026);
             ok = Snapshot(L"dialogue-idle.bmp") && ok;
+            for (int village : {0, 1, -1})
+            {
+                world->PreviewNpcPanel(village, village == 0 ? 3 : 0);
+                auto file = L"village-roster-" + std::to_wstring(village) + L".bmp";
+                ok = Snapshot(file.c_str()) && ok;
+            }
+            world = std::make_unique<PrototypeWorld>(2026);
+            world->BeginTutorial();
+            ok = Snapshot(L"command-tutorial.bmp") && ok;
+            world->CloseMenu();
             world->PreviewDialogue();
             ok = Snapshot(L"dialogue-large.bmp") && ok;
             platform.Resize(960, 600);
@@ -1256,6 +1302,10 @@ int main(int argc, char** argv)
         Close();
         platform.Close();
         return ok ? 0 : 6;
+    }
+    if (playing && !legacy)
+    {
+        world->BeginTutorial();
     }
     gameSession = playing && !noSave;
     savedCheckpoint = world->ProgressCheckpoint();

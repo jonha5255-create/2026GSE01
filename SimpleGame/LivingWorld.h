@@ -8,6 +8,7 @@
 
 struct GameplayContext;
 class SceneGraph;
+enum class ShopItem { Heal, SoulStone };
 
 enum class NpcJob
 {
@@ -58,6 +59,7 @@ struct StoryProgress
     bool harinRescued = false;
     int villageStep = 0;
     bool soryeongContracted = false, mesContracted = false, learnedMukOrigin = false;
+    bool tutorialComplete = false;
 };
 
 enum class ArenaPattern { None, Circle, Charge, Pounce, Fan, Cross, Ring, BloodSeal, Poison, Core };
@@ -162,12 +164,17 @@ class NpcActor : public Actor
     bool offender = false;
     bool storyGuardian = false;
     bool wilderness = false;
+    bool huntingGround = false, rangedCombat = false;
     bool fieldBoss = false;
     int bossRegion = -1;
     float arenaWindup = .6f;
     const char* arenaClip = "_AttackPrimary";
     float AttackWindup() const
     {
+        if (job != NpcJob::Wraith)
+        {
+            return rangedCombat ? .28f : .30f;
+        }
         if (bossRegion >= 0)
         {
             return arenaWindup;
@@ -176,7 +183,7 @@ class NpcActor : public Actor
     }
     int monsterForm = 0; // 0: horned wraith, 1: carrion hound, 2: stone brute.
     int appearancePreset = 0, artCreature = -1;
-    float gaitPhase = 0, moveBlend = 0;
+    float gaitPhase = 0, moveBlend = 0, animationClock = 0, locomotionTime = 0;
     FarmPoint moveFacing{1, 0};
     float attackTime = -1, attackDamage = 0;
     ActorId attackVictim = NoActor;
@@ -215,9 +222,11 @@ class LivingWorld
     void Tick(float dt, GameplayContext& context);
     void UpdateNpc(NpcActor& npc, float dt, GameplayContext& context);
     bool Interact(GameplayContext& context);
-    void PlayerTrade(bool buy, GameplayContext& context, ActorId selected = NoActor);
+    void PlayerTrade(bool buy, GameplayContext& context, ActorId selected = NoActor,
+                     ShopItem item = ShopItem::Heal);
     NpcActor* Merchant(const SceneGraph& graph, ActorId selected = NoActor) const;
-    static constexpr int HealPrice = 15, StonePrice = 8, HealAmount = 40;
+    std::vector<NpcActor*> PresentVillagers(const SceneGraph& graph, int village) const;
+    static constexpr int HealPrice = 15, StonePrice = 8, StoneBuyPrice = 12, HealAmount = 40;
     void PlayerStrike(bool human,
                       GameplayContext& context,
                       ActorId selected = NoActor,

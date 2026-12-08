@@ -13,12 +13,12 @@
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     StoryProgress, homeInvestigated, hasHarinStudentCard, metRecorder, mukContracted,
     mukSync, hunted, reported, relayAligned, signalDecoded, gateOpened, guardianDefeated,
-    echoRecovered, weaponAwakened, caseClosed, suppliesDelivered, harinRescued, villageStep, soryeongContracted, mesContracted, learnedMukOrigin)
+    echoRecovered, weaponAwakened, caseClosed, suppliesDelivered, harinRescued, villageStep, soryeongContracted, mesContracted, learnedMukOrigin, tutorialComplete)
 
 namespace
 {
     using Json = nlohmann::json;
-    constexpr int SaveVersion = 5;
+    constexpr int SaveVersion = 6;
 
     int ReadInt(const Json& object, const char* key, int low, int high)
     {

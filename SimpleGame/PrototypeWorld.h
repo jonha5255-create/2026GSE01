@@ -21,6 +21,8 @@ class PrototypeWorld : private ActorRenderContext
     void Key(unsigned char key, bool down);
     void MouseAttack(int x, int y, int width, int height);
     void MouseSkill();
+    void MouseRight(int x, int y, int width, int height);
+    void BeginTutorial();
     void PrepareArt();
     void SaveGame(const std::filesystem::path& path) const;
     static std::unique_ptr<PrototypeWorld> LoadGame(const std::filesystem::path& path, bool living,
@@ -48,6 +50,7 @@ class PrototypeWorld : private ActorRenderContext
     void PreviewStoryVillage(int village);
     void PreviewDialogue();
     void PreviewInventory(bool shop);
+    void PreviewNpcPanel(int village, int page = 0);
 
   private:
     using Coord = std::pair<int64_t, int64_t>;
@@ -63,13 +66,21 @@ class PrototypeWorld : private ActorRenderContext
     void DrawTravelMenu(PrototypeRenderer& r);
     void DrawItemPanel(PrototypeRenderer& r);
     void DrawDialogue(PrototypeRenderer& r);
+    void DrawPlayerStatus(PrototypeRenderer& r);
     void OpenDialogue(const std::string& text);
     void AdvanceDialogue();
     std::vector<std::string> dialogueLines_;
     std::string dialogueSpeaker_;
     size_t dialoguePage_ = 0;
-    void TradeFromPanel(bool buy);
-    void ClickItemPanel(int x, int y, int width, int height);
+    int tutorialLesson_ = -1;
+    void ShowTutorialLesson(int lesson);
+    void TradeFromPanel(bool buy, ShopItem item = ShopItem::Heal);
+    void ClickItemPanel(int x, int y, int width, int height, bool sell = false);
+    std::vector<NpcActor*> NpcPanelResidents();
+    void ChangeNpcPage(int delta);
+    float NpcPanelHeight(size_t count) const;
+    static constexpr int NpcPageSize = 8;
+    int npcPage_ = 0, npcPanelVillage_ = -2;
     void EnterBossRoom(int region);
     void LeaveBossRoom(bool defeated);
     void DrawBossRoom(PrototypeRenderer& r);

@@ -217,6 +217,9 @@ std::string WorldMonitor::Snapshot(const LevelOne& level,
             << ",\"name\":" << Quote(npc->Name())
             << ",\"job\":" << Quote(LivingWorld::JobName(npc->job))
             << ",\"action\":" << Quote(LivingWorld::ActionName(npc->action))
+            << ",\"combatStyle\":" << Quote(npc->rangedCombat ? "ranged" : "melee")
+            << ",\"huntingGround\":" << Boolean(npc->huntingGround)
+            << ",\"locomotionTime\":" << Number(npc->locomotionTime)
             << ",\"health\":" << Number(npc->health)
             << ",\"maxHealth\":" << Number(npc->maximumHealth) << ",\"active\":" << Boolean(active)
             << ",\"alive\":" << Boolean(alive) << ",\"recoverySeconds\":" << Number(npc->recovery)
@@ -581,7 +584,7 @@ bool WorldMonitor::SelfTest()
     level.society.Initialize(level.Graph(), 2026);
     auto initial = Snapshot(level, Location{}, 25, 2026);
     check(initial.find("\"npcs\":210,\"npcsAlive\":210") != std::string::npos
-              && initial.find("\"monsters\":3,\"monstersAlive\":3") != std::string::npos,
+              && initial.find("\"monsters\":17,\"monstersAlive\":17") != std::string::npos,
           "monitor separates human and monster counts");
     auto& secondTown = level.Graph().Spawn<TownActor>(NoActor, "두 번째 마을");
     auto& nested = level.Graph().Spawn<Actor>(secondTown.Id());

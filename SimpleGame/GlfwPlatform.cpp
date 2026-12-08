@@ -186,6 +186,12 @@ int GlfwPlatform::TranslateKey(int code)
     }
     switch (code)
     {
+    case GLFW_KEY_PAGE_UP:
+        return '<';
+    case GLFW_KEY_PAGE_DOWN:
+        return '>';
+    case GLFW_KEY_F1:
+        return '?';
     case GLFW_KEY_ESCAPE:
         return 27;
     case GLFW_KEY_TAB:
@@ -306,7 +312,8 @@ bool GlfwPlatform::SelfTest()
     platform.DispatchKey(GLFW_KEY_D, GLFW_REPEAT);
     platform.DispatchKey(GLFW_KEY_Q, GLFW_REPEAT);
     check(gameKeys['d'] && !gameKeys['q'], "movement can resume after a missed release");
-    check(TranslateKey(GLFW_KEY_TAB) == '\t' && TranslateKey(GLFW_KEY_LEFT_BRACKET) == '['
+    check(TranslateKey(GLFW_KEY_PAGE_UP) == '<' && TranslateKey(GLFW_KEY_PAGE_DOWN) == '>'
+              && TranslateKey(GLFW_KEY_F1) == '?' && TranslateKey(GLFW_KEY_TAB) == '\t' && TranslateKey(GLFW_KEY_LEFT_BRACKET) == '['
               && TranslateKey(GLFW_KEY_3) == '3' && TranslateKey(GLFW_KEY_ESCAPE) == 27
               && TranslateKey(GLFW_KEY_UNKNOWN) == -1,
           "GLFW key mapping preserves existing controls");

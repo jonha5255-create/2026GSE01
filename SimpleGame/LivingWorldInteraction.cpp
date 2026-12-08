@@ -368,7 +368,7 @@ NpcActor* LivingWorld::Merchant(const SceneGraph& graph, ActorId selected) const
     return result;
 }
 
-void LivingWorld::PlayerTrade(bool buy, GameplayContext& context, ActorId selected)
+void LivingWorld::PlayerTrade(bool buy, GameplayContext& context, ActorId selected, ShopItem item)
 {
     if (context.state == RunState::Lost)
     {
@@ -391,7 +391,14 @@ void LivingWorld::PlayerTrade(bool buy, GameplayContext& context, ActorId select
         {
             continue;
         }
-        if (buy && gold >= HealPrice && npc->goods > 0
+        if (buy && item == ShopItem::SoulStone && gold >= StoneBuyPrice && npc->goods > 0)
+        {
+            gold -= StoneBuyPrice;
+            npc->gold += StoneBuyPrice;
+            --npc->goods;
+            ++goods;
+        }
+        else if (buy && item == ShopItem::Heal && gold >= HealPrice && npc->goods > 0
             && context.player.health < context.player.MaximumHealth())
         {
             gold -= HealPrice;
@@ -412,7 +419,8 @@ void LivingWorld::PlayerTrade(bool buy, GameplayContext& context, ActorId select
             continue;
         }
         ++trades;
-        dialogue = buy ? "회복 재료 구입: 15전 지불, 체력 +40."
+        dialogue = buy ? (item == ShopItem::SoulStone ? "잔향석 구입: 12전 지불, 소지품 +1."
+                                                     : "회복 재료 구입: 15전 지불, 체력 +40.")
                        : "잔향석 판매: 1개를 넘기고 8전을 받았습니다.";
         Note(dialogue, "player_trade");
         if (!buy && story.reported && story.suppliesDelivered < 2)

@@ -365,6 +365,44 @@ namespace Art
         return source.geometry.emplace(key, std::move(data)).first->second;
     }
 
+    WorldArt::Source::SkinFrame& WorldArt::PoseFrame(Source& source, const std::string& name, float seconds)
+    {
+        const auto& info = library_.Animation(name);
+        seconds = info.loop ? std::fmod(std::max(0.f, seconds), info.duration)
+                            : std::clamp(seconds, 0.f, info.duration);
+        int frame = int(seconds * 60);
+        auto skinKey = name + ":" + std::to_string(frame);
+        auto found = source.frames.find(skinKey);
+        if (found == source.frames.end())
+        {
+            ++FrameProfiler::Get().Counters().poseBuilds;
+            auto start = std::chrono::steady_clock::now();
+            if (source.frames.size() >= 256)
+            {
+                auto oldest = std::min_element(source.frames.begin(),
+                                               source.frames.end(),
+                                               [](const auto& a, const auto& b)
+                                               {
+                                                   return a.second.used < b.second.used;
+                                               });
+                source.frames.erase(oldest);
+            }
+            Source::SkinFrame skin;
+            skin.pose.Sample(*source.model, name, std::min(info.duration, frame / 60.f), false);
+            skin.bones = Palette(*source.model, skin.pose);
+            found = source.frames.emplace(skinKey, std::move(skin)).first;
+            FrameProfiler::Get().Counters().artPoseMs +=
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+                    .count();
+        }
+        else
+        {
+            ++FrameProfiler::Get().Counters().poseHits;
+        }
+        found->second.used = ++access_;
+        return found->second;
+    }
+
     void WorldArt::Animated(PrototypeRenderer& r,
                             Point origin,
                             float scale,
@@ -378,42 +416,10 @@ namespace Art
                             bool linearMaterial)
     {
         auto& source = File(file);
-        const auto& info = library_.Animation(name);
-        seconds = info.loop ? std::fmod(std::max(0.f, seconds), info.duration)
-                            : std::clamp(seconds, 0.f, info.duration);
-        int frame = int(seconds * 30);
-        auto skinKey = name + ":" + std::to_string(frame);
-        auto found = source.frames.find(skinKey);
-        if (found == source.frames.end())
-        {
-            ++FrameProfiler::Get().Counters().poseBuilds;
-            auto start = std::chrono::steady_clock::now();
-            if (source.frames.size() >= 64)
-            {
-                auto oldest = std::min_element(source.frames.begin(),
-                                               source.frames.end(),
-                                               [](const auto& a, const auto& b)
-                                               {
-                                                   return a.second.used < b.second.used;
-                                               });
-                source.frames.erase(oldest);
-            }
-            Source::SkinFrame skin;
-            skin.pose.Sample(*source.model, name, std::min(info.duration, frame / 30.f), false);
-            skin.bones = Palette(*source.model, skin.pose);
-            found = source.frames.emplace(skinKey, std::move(skin)).first;
-            FrameProfiler::Get().Counters().artPoseMs +=
-                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
-                    .count();
-        }
-        else
-        {
-            ++FrameProfiler::Get().Counters().poseHits;
-        }
-        found->second.used = ++access_;
+        auto& frame = PoseFrame(source, name, seconds);
         std::string key = "gpu-art-v1:" + file;
         const auto& geometry = Geometry(source, parts, key, false, authoredNormals);
-        r.ModelMesh(key, geometry, found->second.bones, origin, scale, yaw,
+        r.ModelMesh(key, geometry, frame.bones, origin, scale, yaw,
                     {1, 1, 1}, {}, opacity, false, false, linearMaterial);
     }
 
@@ -891,30 +897,69 @@ namespace Art
         size_t appearance =
             size_t(std::max(0, npc.appearancePreset)) % library_.Appearances().size();
         const auto& preset = library_.Appearances()[appearance];
-        std::string action = npc.health <= 0        ? "NPC_Death"
-                             : npc.moveBlend > .15f ? "NPC_Walk"
-                                                    : "NPC_Idle";
-        float seconds = npc.health <= 0 ? 10.f : time;
-        if (npc.target != NoActor && npc.cooldown > .55f)
+        auto parts = preset.parts;
+        auto poseStart = std::chrono::steady_clock::now();
+        double poseMsBefore = FrameProfiler::Get().Counters().artPoseMs;
+        parts["prop"] = npc.rangedCombat ? 0 : npc.job == NpcJob::Hunter ? 3
+                                             : parts.count("prop") ? parts.at("prop") : -1;
+        auto& source = File(library_.ModularFile());
+        Pose pose;
+        if (npc.health <= 0)
         {
-            int prop = preset.parts.count("prop") ? preset.parts.at("prop") : -1;
-            action = prop == 0   ? "NPC_Attack_Bow"
-                     : prop == 1 ? "NPC_Attack_Spear"
-                     : prop == 3 ? "NPC_Attack_Sword"
-                     : prop == 4 ? "NPC_Attack_DualPistol"
-                     : prop == 5 ? "NPC_Attack_Claw"
-                     : prop == 6 ? "NPC_Attack_Scissors"
-                                 : "NPC_Attack_Unarmed";
-            seconds = (.9f - npc.cooldown) / .35f * library_.Animation(action).duration;
+            pose = PoseFrame(source, "NPC_Death", npc.recovery > 0 ? 10.f - npc.recovery : 10.f).pose;
         }
-        Animated(r,
-                 p,
-                 36 * zoom,
-                 library_.ModularFile(),
-                 action,
-                 seconds,
-                 std::atan2(npc.moveFacing.x, npc.moveFacing.y),
-                 preset.parts);
+        else
+        {
+            auto& idle = PoseFrame(source, "NPC_Idle", npc.animationClock);
+            auto& walk = PoseFrame(source, "NPC_Walk", npc.locomotionTime);
+            pose.Mix(*source.model, idle.pose, walk.pose, std::clamp(npc.moveBlend, 0.f, 1.f), {}, false);
+            if (npc.attackTime >= 0)
+            {
+                int prop = parts["prop"];
+                const char* action = npc.rangedCombat ? "NPC_Attack_Bow"
+                                     : prop == 1 ? "NPC_Attack_Spear"
+                                     : prop == 3 ? "NPC_Attack_Sword"
+                                     : prop == 4 ? "NPC_Attack_DualPistol"
+                                     : prop == 5 ? "NPC_Attack_Claw"
+                                     : prop == 6 ? "NPC_Attack_Scissors" : "NPC_Attack_Unarmed";
+                const auto& clip = library_.Animation(action);
+                float windup = npc.AttackWindup();
+                float contact = clip.events.empty() ? clip.duration * .45f : clip.events.front().time;
+                float sample = npc.attackTime <= windup ? npc.attackTime / windup * contact
+                                 : contact + std::min(1.f, (npc.attackTime - windup) / .4f)
+                                                 * (clip.duration - contact);
+                auto& attack = PoseFrame(source, action, sample);
+                if (source.npcUpperBody.empty())
+                {
+                    source.npcUpperBody.assign(source.model->nodes.size(), 0);
+                    for (size_t i = 0; i < source.model->nodes.size(); ++i)
+                    {
+                        for (int node = int(i); node >= 0; node = source.model->nodes[node].parent)
+                        {
+                            if (source.model->nodes[node].name == "spine")
+                            {
+                                source.npcUpperBody[i] = 1;
+                                break;
+                            }
+                        }
+                    }
+                }
+                auto mask = source.npcUpperBody;
+                for (auto& value : mask) value = value > 0 ? 1.f : 1.f - npc.moveBlend;
+                float weight = std::clamp(npc.attackTime / .07f, 0.f, 1.f)
+                               * std::clamp((windup + .4f - npc.attackTime) / .12f, 0.f, 1.f);
+                pose.Mix(*source.model, pose, attack.pose, weight, mask, false);
+            }
+            pose.RebuildWorld(*source.model);
+        }
+        auto bones = Palette(*source.model, pose);
+        FrameProfiler::Get().Counters().artPoseMs = poseMsBefore
+            + std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - poseStart).count();
+        ++FrameProfiler::Get().Counters().poseBuilds;
+        std::string key = "gpu-art-v1:" + library_.ModularFile();
+        const auto& geometry = Geometry(source, parts, key);
+        r.ModelMesh(key, geometry, bones, p, 36 * zoom,
+                    std::atan2(npc.moveFacing.x, npc.moveFacing.y));
     }
 
     void WorldArt::Player(PrototypeRenderer& r,

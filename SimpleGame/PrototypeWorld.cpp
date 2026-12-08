@@ -581,6 +581,7 @@ bool PrototypeWorld::CloseMenu()
     {
         dialogueLines_.clear();
         dialoguePage_ = 0;
+        tutorialLesson_ = -1;
         std::fill(std::begin(keys_), std::end(keys_), false);
         closed = true;
     }
@@ -649,11 +650,45 @@ void PrototypeWorld::AdvanceDialogue()
     }
     else
     {
-        CloseMenu();
+        int next = tutorialLesson_ + 1;
+        if (tutorialLesson_ >= 0 && next < 7)
+        {
+            ShowTutorialLesson(next);
+        }
+        else
+        {
+            if (tutorialLesson_ >= 0)
+            {
+                level_.society.story.tutorialComplete = true;
+            }
+            CloseMenu();
+        }
     }
 }
 
-void PrototypeWorld::TradeFromPanel(bool buy)
+void PrototypeWorld::BeginTutorial()
+{
+    if (!level_.society.story.tutorialComplete)
+    {
+        ShowTutorialLesson(0);
+    }
+}
+
+void PrototypeWorld::ShowTutorialLesson(int lesson)
+{
+    static const char* lessons[] = {
+        "튜토리얼 1/7 - 이동과 조사: WASD로 이동합니다. 금색 퀘스트 목표나 NPC에게 다가가 E를 누르면 대화합니다. 대화는 E / Space / Enter 또는 창 클릭으로 넘기고, ESC나 이동으로 닫습니다.",
+        "튜토리얼 2/7 - 요괴병기: 1 검 / 2 영혼총 / 3 클로 / 4 쌍권총 / 5 쌍검으로 동행 요괴를 선택합니다. Q로 무기화한 뒤 적을 좌클릭하세요. 총은 사거리 안의 적을 자동 조준합니다.",
+        "튜토리얼 3/7 - 성장과 스킬: 캐릭터와 요괴는 따로 성장합니다. 요괴 LV.3부터 무기화 상태에서 우클릭으로 스킬을 사용합니다. I로 인벤토리와 요괴별 성장을 확인할 수 있습니다.",
+        "튜토리얼 4/7 - 상점: 상인에게 E로 말을 걸면 상품 목록이 열립니다. 상품을 좌클릭하면 구매하고, 잔향석 상품을 우클릭하면 내가 가진 잔향석 1개를 판매합니다. 회복 재료는 구매 즉시 사용합니다.",
+        "튜토리얼 5/7 - 마을 여행: M으로 지도를 확대하거나 줄입니다. 청록색 포탈에서 E를 누르고 W/S와 E 또는 1~7로 목적지를 고릅니다. 퀘스트 패널과 포탈의 스토리 목적지를 따라가세요.",
+        "튜토리얼 6/7 - 주민과 위험: TAB으로 주민 상태를 확인합니다. 주민은 마을 밖 사냥과 거래를 이어갑니다. P는 인간 공격 허용 여부를 바꾸며, 약탈에는 수배와 경비의 추적이 따릅니다. 쓰러지면 R로 복귀합니다.",
+        "튜토리얼 7/7 - 편의 기능: C로 공격 사거리를 표시하고 H로 화면 효과를 전환합니다. ESC는 열린 창을 먼저 닫습니다. 조작을 잊었다면 언제든 F1로 이 튜토리얼을 다시 볼 수 있습니다. 이제 첫 금색 목표를 조사해보세요."};
+    OpenDialogue(lessons[lesson]);
+    tutorialLesson_ = lesson;
+}
+
+void PrototypeWorld::TradeFromPanel(bool buy, ShopItem item)
 {
     auto& society = level_.society;
     if (itemPanel_ != ItemPanel::Shop || society.shopMerchant == NoActor)
@@ -662,10 +697,10 @@ void PrototypeWorld::TradeFromPanel(bool buy)
     }
     auto context = level_.Context(
         [&](float x, float y, float radius) { return Walkable(x, y, radius); });
-    society.PlayerTrade(buy, context, society.shopMerchant);
+    society.PlayerTrade(buy, context, society.shopMerchant, item);
 }
 
-void PrototypeWorld::ClickItemPanel(int x, int y, int width, int height)
+void PrototypeWorld::ClickItemPanel(int x, int y, int width, int height, bool sell)
 {
     float scale = std::min(1.f, std::min(width / 1280.f, height / 800.f));
     if (scale <= 0)
@@ -678,15 +713,15 @@ void PrototypeWorld::ClickItemPanel(int x, int y, int width, int height)
     {
         CloseMenu();
     }
-    else if (itemPanel_ == ItemPanel::Shop && px >= left + 540 && px <= left + 720)
+    else if (itemPanel_ == ItemPanel::Shop && px >= left + 20 && px <= left + 740)
     {
-        if (py >= top + 178 && py <= top + 218)
+        if (py >= top + 108 && py <= top + 236 && !sell)
         {
             TradeFromPanel(true);
         }
-        else if (py >= top + 333 && py <= top + 373)
+        else if (py >= top + 263 && py <= top + 391)
         {
-            TradeFromPanel(false);
+            TradeFromPanel(!sell, ShopItem::SoulStone);
         }
     }
 }
@@ -783,7 +818,7 @@ int PrototypeWorld::ProgressCheckpoint() const
         const int progress = campaign.QuestStep() * 64 + int(campaign.bossRelics) * 8
                              + std::min(campaign.story.hunted, 3)
                              + campaign.story.suppliesDelivered * 4;
-        levels = levels * 2048 + progress;
+        levels = levels * 4096 + progress * 2 + int(campaign.story.tutorialComplete);
     }
     return levels;
 }
@@ -798,6 +833,11 @@ void PrototypeWorld::Key(unsigned char key, bool down)
     keys_[key] = down;
     if (!pressed)
     {
+        return;
+    }
+    if (key == '?')
+    {
+        ShowTutorialLesson(0);
         return;
     }
     if (DialogueOpen())
@@ -869,6 +909,11 @@ void PrototypeWorld::Key(unsigned char key, bool down)
         {
             TravelToVillage(portalDestination_);
         }
+        return;
+    }
+    if (level_.society.panel && (key == '<' || key == '>'))
+    {
+        ChangeNpcPage(key == '<' ? -1 : 1);
         return;
     }
     if (key >= '1' && key < '1' + YokaiCount && level_.state != RunState::Lost)
@@ -990,6 +1035,7 @@ void PrototypeWorld::Key(unsigned char key, bool down)
         if (key == '\t')
         {
             level_.society.panel = !level_.society.panel;
+            npcPage_ = 0;
         }
     }
     else if (key == 'e')
@@ -1014,6 +1060,43 @@ void PrototypeWorld::MouseSkill()
             return Walkable(x, y, radius);
         });
     level_.Weapon().CastSkill(context);
+}
+
+void PrototypeWorld::MouseRight(int x, int y, int width, int height)
+{
+    if (itemPanel_ == ItemPanel::Shop)
+    {
+        ClickItemPanel(x, y, width, height, true);
+        return;
+    }
+    MouseSkill();
+}
+
+std::vector<NpcActor*> PrototypeWorld::NpcPanelResidents()
+{
+    int village = VillageIndex(player_.cx, player_.cy);
+    if (village != npcPanelVillage_)
+    {
+        npcPanelVillage_ = village;
+        npcPage_ = 0;
+    }
+    auto rows = level_.society.PresentVillagers(level_.Graph(), village);
+    int pages = std::max(1, (int(rows.size()) + NpcPageSize - 1) / NpcPageSize);
+    npcPage_ = std::clamp(npcPage_, 0, pages - 1);
+    return rows;
+}
+
+void PrototypeWorld::ChangeNpcPage(int delta)
+{
+    auto rows = NpcPanelResidents();
+    int pages = std::max(1, (int(rows.size()) + NpcPageSize - 1) / NpcPageSize);
+    npcPage_ = std::clamp(npcPage_ + delta, 0, pages - 1);
+}
+
+float PrototypeWorld::NpcPanelHeight(size_t count) const
+{
+    int visible = std::min(NpcPageSize, std::max(0, int(count) - npcPage_ * NpcPageSize));
+    return 100.f + visible * 22.f;
 }
 
 void PrototypeWorld::MouseAttack(int x, int y, int width, int height)
@@ -1053,10 +1136,24 @@ void PrototypeWorld::MouseAttack(int x, int y, int width, int height)
     float uiScale = std::min(1.f, zoom_);
     float ux = x / uiScale, uy = y / uiScale;
     float w = width / uiScale, h = height / uiScale;
+    if (level_.society.enabled && !overworld_ && level_.society.panel)
+    {
+        auto rows = NpcPanelResidents();
+        float height = NpcPanelHeight(rows.size());
+        if (ux >= w - 328 && ux <= w - 20 && uy >= 341 && uy <= 341 + height)
+        {
+            float footer = 341 + height - 30;
+            if (uy >= footer - 4 && uy <= footer + 22)
+            {
+                if (ux >= w - 149 && ux <= w - 97) ChangeNpcPage(-1);
+                if (ux >= w - 89 && ux <= w - 37) ChangeNpcPage(1);
+            }
+            return;
+        }
+    }
     if (level_.society.enabled && !overworld_
-        && (uy <= 91 || uy >= h - 148 || (ux >= 20 && ux <= 360 && uy >= 109 && uy <= 495)
-            || (ux >= w - 328 && ux <= w - 20 && uy >= 109 && uy <= 331)
-            || (level_.society.panel && ux >= w - 328 && ux <= w - 20 && uy >= 341 && uy <= 625)))
+        && ((((ux >= 16 && ux <= 680) || (ux >= w - 305 && ux <= w - 20)) && uy <= 96) || (ux >= 20 && ux <= 360 && uy >= 109 && uy <= 495)
+            || (ux >= w - 328 && ux <= w - 20 && uy >= 109 && uy <= 331)))
     {
         return;
     }
@@ -2553,7 +2650,7 @@ void PrototypeWorld::DrawBossRoom(PrototypeRenderer& r)
 
 void PrototypeWorld::BossRoomHud(PrototypeRenderer& r)
 {
-    float scale = std::min(1.f, zoom_);
+    float scale = std::min(1.f, std::min(r.Width() / 1280.f, r.Height() / 800.f));
     r.SetScale(scale);
     float w = r.Width() / scale, h = r.Height() / scale;
     auto panel = Color(13, 20, 30, .96f);
@@ -2568,19 +2665,16 @@ void PrototypeWorld::BossRoomHud(PrototypeRenderer& r)
         r.Rect(w - 12, 90, 12, h - 178, hit);
     }
     const auto* boss = level_.Graph().Get<NpcActor>(sim.arenaBoss);
-    r.Rect(0, 0, w, 90, panel);
-    r.Text(24, 12, BossArenas[arenaRegion_].name, gold, .96f);
-    r.Text(24, 45, "체력 " + std::to_string(int(hero.health)) + " / "
-                    + std::to_string(int(hero.MaximumHealth())), white, .72f);
+    DrawPlayerStatus(r);
     if (boss && boss->health > 0)
     {
-        r.Text(w * .42f, 12, boss->Name(), gold, .8f);
-        r.Rect(w * .42f, 45, w * .49f, 10, Color(54, 42, 53));
-        r.Rect(w * .42f, 45, w * .49f * boss->health / boss->maximumHealth, 10,
+        r.Text(w * .48f, 12, boss->Name(), gold, .8f);
+        r.Rect(w * .48f, 40, w * .27f, 10, Color(54, 42, 53));
+        r.Rect(w * .48f, 40, w * .27f * boss->health / boss->maximumHealth, 10,
                Color(231, 87, 95));
         for (float threshold : {.50f, .15f})
         {
-            r.Rect(w * (.42f + .49f * threshold), 43, 2, 14, gold);
+            r.Rect(w * (.48f + .27f * threshold), 38, 2, 14, gold);
         }
     }
     r.Rect(0, h - 88, w, 88, panel);
@@ -2621,8 +2715,7 @@ void PrototypeWorld::BossRoomHud(PrototypeRenderer& r)
     {
         r.Text(24, h - 70, sim.dialogue, white, .76f);
     }
-    r.Text(24, h - 24, "WASD 이동   Q 무기화   좌클릭 공격   우클릭 스킬   입구에서 E 철수",
-           white, .65f);
+
     r.SetScale(1);
 }
 
@@ -2758,6 +2851,92 @@ bool PrototypeWorld::SelfTest()
     bool ok = LevelOne::SelfTest();
     ok = LivingWorld::SelfTest() && ok;
     {
+        PrototypeWorld roster(2026);
+        roster.Key('\t', true);
+        roster.Key('\t', false);
+        auto rows = roster.NpcPanelResidents();
+        roster.ChangeNpcPage(99);
+        bool paged = rows.size() == 30 && roster.npcPage_ == 3
+                     && roster.NpcPanelHeight(rows.size()) <= 276;
+        roster.Key('<', true);
+        roster.Key('<', false);
+        paged &= roster.npcPage_ == 2;
+        auto serial = roster.level_.Weapon().animationSerial;
+        roster.MouseAttack(1200, 592, 1280, 800);
+        ok &= require(paged && roster.npcPage_ == 3 && roster.level_.Weapon().animationSerial == serial,
+                      "TAB roster shows eight rows per page and page buttons never attack");
+        roster.TravelToVillage(1);
+        rows = roster.NpcPanelResidents();
+        bool reset = roster.npcPage_ == 0 && rows.size() == 30;
+        roster.PreviewNpcPanel(-1);
+        rows = roster.NpcPanelResidents();
+        ok &= require(reset && rows.empty() && roster.npcPage_ == 0 && roster.NpcPanelHeight(0) == 100,
+                      "village change resets roster pages and wilderness shows an empty compact panel");
+    }
+    {
+        PrototypeWorld guide(2026);
+        guide.BeginTutorial();
+        bool opens = guide.DialogueOpen() && guide.tutorialLesson_ == 0;
+        for (int i = 0; i < 40 && guide.DialogueOpen(); ++i)
+        {
+            guide.AdvanceDialogue();
+        }
+        ok &= require(opens && guide.level_.society.story.tutorialComplete && !guide.DialogueOpen()
+                          && guide.level_.society.QuestStep() == 1,
+                      "tutorial teaches commands without changing quests and records completion");
+        guide.Key('?', true);
+        guide.Key('?', false);
+        ok &= require(guide.DialogueOpen() && guide.tutorialLesson_ == 0,
+                      "F1 command reopens completed tutorial");
+    }
+    {
+        PrototypeWorld hunt(2026);
+        NpcActor* hunter = nullptr;
+        NpcActor* prey = nullptr;
+        for (auto* npc : hunt.level_.Graph().Query<NpcActor>())
+        {
+            npc->tickEnabled = false;
+            if (!hunter && npc->job == NpcJob::Hunter && !npc->courier
+                && npc->Parent() == hunt.level_.society.town)
+            {
+                hunter = npc;
+            }
+            if (npc->huntingGround && npc->local.x > 0 && npc->Parent() == hunt.level_.society.town)
+            {
+                prey = npc;
+            }
+            else if (npc->job == NpcJob::Wraith)
+            {
+                npc->health = 0;
+            }
+        }
+        bool completed = false, arrows = false, outside = false;
+        int money = hunt.level_.society.gold;
+        if (hunter && prey)
+        {
+            hunter->tickEnabled = prey->tickEnabled = true;
+            hunter->local = {950, 0};
+            hunter->wealthWeight = 1;
+            hunter->insightWeight = hunter->raidWeight = 0;
+            hunter->goods = 0;
+            hunter->decision = 0;
+            hunter->rangedCombat = true;
+            hunt.level_.Player().enabled = false;
+            for (int i = 0; i < 1800 && hunter->victories == 0; ++i)
+            {
+                hunt.Update(.05f);
+                outside |= hunter->local.x > 1160;
+                for (auto* shot : hunt.level_.Graph().Query<ProjectileActor>())
+                {
+                    arrows |= shot->sourceNpc == hunter->Id();
+                }
+            }
+            completed = hunter->victories > 0 && hunter->goods >= 2 && prey->health == 0;
+        }
+        ok &= require(completed && outside && arrows && hunt.level_.society.gold == money,
+                      "hunter physically exits village gates and kills wilderness prey with credited NPC projectiles");
+    }
+    {
         PrototypeWorld conversation(2026);
         for (auto* site : conversation.level_.Graph().Query<TownSiteActor>())
         {
@@ -2829,10 +3008,15 @@ bool PrototypeWorld::SelfTest()
             items.ClickItemPanel(900, 310, 1280, 800);
             bool bought = sim.gold == 65 && merchant->gold == cash + LivingWorld::HealPrice
                           && merchant->goods == stock - 1 && items.level_.Player().health == 92;
-            items.ClickItemPanel(900, 465, 1280, 800);
+            items.MouseRight(900, 465, 1280, 800);
             bool sold = sim.goods == 2 && sim.gold == 73 && merchant->goods == stock
                         && merchant->gold == cash + LivingWorld::HealPrice - LivingWorld::StonePrice;
             ok &= require(bought && sold, "shop mouse buttons transfer exact stock money and healing");
+            items.MouseAttack(900, 465, 1280, 800);
+            bool stoneBought = sim.goods == 3 && sim.gold == 61 && merchant->goods == stock - 1;
+            items.MouseRight(900, 465, 1280, 800);
+            ok &= require(stoneBought && sim.goods == 2 && sim.gold == 69 && merchant->goods == stock,
+                          "left click buys a listed stone and right click sells owned stock without casting a skill");
             sim.gold = 0;
             items.TradeFromPanel(true);
             bool rejected = merchant->goods == stock && items.level_.Player().health == 92;
@@ -3311,9 +3495,12 @@ bool PrototypeWorld::SelfTest()
         hero.yokaiGrowth[2] = {6, 30, 0};
         hero.yokaiGrowth[3] = {4, 11, 0};
         hero.yokaiGrowth[4] = {7, 22, 0};
+        journey.level_.society.story.tutorialComplete = true;
         journey.SaveGame(saveTest);
         auto restored = LoadGame(saveTest, true);
         const auto& restoredHero = restored->level_.Player();
+        ok &= require(restored->level_.society.story.tutorialComplete,
+                      "save retains completed command tutorial without resetting quest or growth");
         ok &= require(restoredHero.yokaiGrowth[3].level == 4
                           && restoredHero.yokaiGrowth[3].experience == 11
                           && restoredHero.yokaiGrowth[4].level == 7
@@ -3900,6 +4087,20 @@ void PrototypeWorld::PreviewDialogue()
     OpenDialogue("백연: 하린이 남긴 기억은 하나의 장소에 갇혀 있지 않아요. 황혼 마을의 전령에게 편지를 전하고, 안개 마을의 기록에서 다음 단서를 찾아보세요. 혼자 기억할 수 없다면 우리가 함께 기억하면 됩니다. 이 이야기가 끝난 뒤에도 왼쪽의 퀘스트 목표를 따라갈 수 있어요.");
 }
 
+void PrototypeWorld::PreviewNpcPanel(int village, int page)
+{
+    if (village < 0)
+    {
+        Relocate({4, 4, 90, 90});
+    }
+    else
+    {
+        PreviewVillage(village);
+    }
+    level_.society.panel = true;
+    ChangeNpcPage(page);
+}
+
 void PrototypeWorld::PreviewExpedition()
 {
     auto& story = level_.society.story;
@@ -4059,8 +4260,9 @@ void PrototypeWorld::Draw(const ProjectileActor& actor)
     Point p = Project(position.x, position.y, 29);
     Point tail =
         Project(position.x - actor.velocity.x * .025f, position.y - actor.velocity.y * .025f, 29);
-    r.Line(tail, p, 4 * zoom_, Emissive(Color(136, 255, 225), 5));
-    r.Glow(p, 15 * zoom_, Color(94, 244, 215));
+    auto ink = actor.sourceNpc != NoActor ? Color(255, 204, 116) : Color(136, 255, 225);
+    r.Line(tail, p, (actor.sourceNpc != NoActor ? 2.f : 4.f) * zoom_, Emissive(ink, 5));
+    r.Glow(p, actor.sourceNpc != NoActor ? 8 * zoom_ : 15 * zoom_, ink);
 }
 
 void PrototypeWorld::Draw(const EffectActor& actor)

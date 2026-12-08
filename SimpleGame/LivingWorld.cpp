@@ -34,17 +34,19 @@ namespace
                                 FarmPoint origin,
                                 const Walkable& walkable)
     {
-        constexpr int Width = 81;
-        constexpr float Cell = 24, Offset = -660;
+        constexpr int Width = 101;
+        constexpr float Cell = 32;
+        FarmPoint offset{(start.x + goal.x) * .5f - (Width / 2) * Cell,
+                         (start.y + goal.y) * .5f - (Width / 2) * Cell};
         auto index = [=](FarmPoint p)
         {
-            int x = std::max(0, std::min(Width - 1, int(std::round((p.x - Offset) / Cell))));
-            int y = std::max(0, std::min(Width - 1, int(std::round((p.y - Offset) / Cell))));
+            int x = std::max(0, std::min(Width - 1, int(std::round((p.x - offset.x) / Cell))));
+            int y = std::max(0, std::min(Width - 1, int(std::round((p.y - offset.y) / Cell))));
             return y * Width + x;
         };
         auto position = [=](int i)
         {
-            return FarmPoint{Offset + (i % Width) * Cell, Offset + (i / Width) * Cell};
+            return FarmPoint{offset.x + (i % Width) * Cell, offset.y + (i / Width) * Cell};
         };
         std::array<int, Width * Width> parents;
         parents.fill(-1);
@@ -125,15 +127,17 @@ void NpcActor::Update(float dt, ActorUpdateContext& services)
     auto& context = dynamic_cast<GameplayContext&>(services);
     if (context.society)
     {
-        auto before = local;
+        animationClock += std::max(0.f, dt);
+        auto before = Position();
         context.society->UpdateNpc(*this, dt, context);
-        auto delta = Minus(local, before);
+        auto delta = Minus(Position(), before);
         float distance = Length(delta);
-        bool moving = dt > 0 && distance > .001f && distance < 100 * dt && health > 0;
+        bool moving = dt > 0 && distance > .001f && distance < 240 * dt && health > 0;
         float blend = 1 - std::exp(-12 * std::max(0.f, dt));
         moveBlend += ((moving ? 1.f : 0.f) - moveBlend) * blend;
         if (moving)
         {
+            locomotionTime += distance / 65.f;
             gaitPhase =
                 std::fmod(gaitPhase + distance * (monsterForm == 2 ? .12f : .2f), 6.2831853f);
             auto direction = Unit(delta);
@@ -280,6 +284,7 @@ void LivingWorld::Initialize(SceneGraph& graph, uint32_t seed)
     {
         auto& npc = graph.Spawn<NpcActor>(town, names[i], roles[i]);
         npc.local = npc.home = positions[i];
+        npc.rangedCombat = npc.job == NpcJob::Hunter && i % 2 == 0;
         npc.wealthWeight = .5f + float(Random() % 40) / 100;
         npc.gold = 45 + int(Random() % 50);
         if (npc.job == NpcJob::Hunter)
@@ -382,13 +387,28 @@ void LivingWorld::Initialize(SceneGraph& graph, uint32_t seed)
             npc.settlementResident = true;
             npc.courier = resident == (village == 0 ? 11 : 0);
             npc.gold = job == NpcJob::Merchant ? 200 : 40 + int(Random() % 65);
-            npc.goods = job == NpcJob::Merchant ? 8 : 1;
+            npc.goods = job == NpcJob::Merchant ? 8 : job == NpcJob::Hunter ? 0 : 1;
+            npc.rangedCombat = job == NpcJob::Hunter && resident % 6 == 0;
             npc.wealthWeight = .3f + float(Random() % 70) / 100;
             npc.survivalWeight = .3f + float(Random() % 70) / 100;
-            npc.insightWeight = job == NpcJob::Seeker ? 1.f : float(Random() % 70) / 100;
+            npc.insightWeight = job == NpcJob::Seeker ? 1.f : job == NpcJob::Hunter ? .1f : float(Random() % 70) / 100;
             npc.raidWeight = job == NpcJob::Raider ? .9f : .05f;
             npc.migrationCooldown = 35 + float(Random() % 70);
+            npc.decision = (village * 30 + resident) * .017f;
             settlement->homes[resident] = npc.Id();
+        }
+    }
+    for (auto* village : graph.Query<TownActor>())
+    {
+        for (int side : {-1, 1})
+        {
+            auto& prey = graph.Spawn<NpcActor>(village->Id(), "외곽 사냥터 잔향귀", NpcJob::Wraith);
+            prey.local = prey.home = {side * 1450.f, 0};
+            prey.huntingGround = true;
+            prey.artCreature = side < 0 ? 0 : 4;
+            prey.health = prey.maximumHealth = 75;
+            prey.goods = 2;
+            prey.gold = 15;
         }
     }
     Note("7개 마을 / 주민 210명: 전령이 편지와 소식을 전달합니다.", "world_start");
@@ -411,6 +431,33 @@ TownActor* LivingWorld::Village(SceneGraph& graph, int index) const
         }
     }
     return nullptr;
+}
+
+std::vector<NpcActor*> LivingWorld::PresentVillagers(const SceneGraph& graph, int village) const
+{
+    std::vector<NpcActor*> result;
+    if (village < 0)
+    {
+        return result;
+    }
+    for (auto* town : graph.Query<TownActor>())
+    {
+        if (town->index != village)
+        {
+            continue;
+        }
+        for (auto* npc : graph.Query<NpcActor>())
+        {
+            auto local = Minus(npc->Position(), town->Position());
+            if (npc->job != NpcJob::Wraith && local.x >= -640 && local.x < 1280
+                && local.y >= -640 && local.y < 1280)
+            {
+                result.push_back(npc);
+            }
+        }
+        break;
+    }
+    return result;
 }
 
 NpcAction LivingWorld::Choose(const NpcActor& npc)
@@ -455,7 +502,15 @@ void LivingWorld::Decide(NpcActor& npc, GameplayContext& context)
 {
     NpcAction previous = npc.action;
     npc.action = Choose(npc);
+    ActorId previousTarget = npc.target;
     npc.target = NoActor;
+    auto* pursued = context.scene.Get<NpcActor>(previousTarget);
+    if (npc.action == NpcAction::Hunt && pursued && Alive(*pursued)
+        && pursued->job == NpcJob::Wraith && !pursued->storyGuardian && pursued->bossRegion < 0
+        && Length(Minus(pursued->Position(), npc.Position())) < 2300)
+    {
+        npc.target = previousTarget;
+    }
     if (npc.aggressor != NoActor)
     {
         auto* attacker = context.scene.Get<NpcActor>(npc.aggressor);
@@ -481,6 +536,7 @@ void LivingWorld::Decide(NpcActor& npc, GameplayContext& context)
                 continue;
             }
             bool candidate = npc.action == NpcAction::Hunt ? other->job == NpcJob::Wraith
+                                    && !other->storyGuardian && other->bossRegion < 0 && !other->fieldBoss
                              : npc.action == NpcAction::Raid
                                  ? other->job != NpcJob::Wraith && other->job != NpcJob::Raider
                                        && other->job != NpcJob::Guard
@@ -496,7 +552,10 @@ void LivingWorld::Decide(NpcActor& npc, GameplayContext& context)
             {
                 score -= float(other->gold) * .5f;
             }
-            if (Length(Minus(other->Position(), npc.Position())) > 600)
+            float searchRadius = npc.action == NpcAction::Hunt ? 2100.f : 600.f;
+            if (Length(Minus(other->Position(), npc.Position())) > searchRadius
+                || (npc.action == NpcAction::Hunt && Length(other->local) > 1850.f
+                    && other->Parent() == npc.Parent()))
             {
                 continue;
             }
@@ -506,6 +565,12 @@ void LivingWorld::Decide(NpcActor& npc, GameplayContext& context)
                 npc.target = other->Id();
             }
         }
+    }
+    if (npc.action == NpcAction::Hunt && npc.target != previousTarget)
+    {
+        RenderDiagnostics::Get().Event("npc_hunt_target",
+            "npc=" + std::to_string(npc.Id()) + "; target=" + std::to_string(npc.target)
+                + "; ranged=" + std::to_string(npc.rangedCombat));
     }
     if (npc.action != previous)
     {
@@ -839,10 +904,20 @@ void LivingWorld::UpdateNpc(NpcActor& npc, float dt, GameplayContext& context)
             bool valid = npc.attackPlayer
                              ? context.state != RunState::Lost
                              : victim && Alive(*victim) && context.scene.Active(victim->Id());
-            if (valid && Length(Minus(target, npc.Position())) < (npc.fieldBoss ? 62.f : 50.f)
+            if (valid && Length(Minus(target, npc.Position())) < (npc.rangedCombat ? 240.f : npc.fieldBoss ? 62.f : 50.f)
                 && Navigation::Sight(npc.Position(), target, context.walkable))
             {
-                if (npc.attackPlayer)
+                if (npc.rangedCombat)
+                {
+                    auto& shot = context.scene.Spawn<ProjectileActor>(
+                        NoActor, Times(npc.attackDirection, 390), 250.f, npc.attackDamage);
+                    shot.SetPosition(npc.Position());
+                    shot.sourceNpc = npc.Id();
+                    shot.npcTarget = npc.attackVictim;
+                    shot.targetsPlayer = npc.attackPlayer;
+                    Note(npc.Name() + ": 원거리 발사", "npc_ranged_attack");
+                }
+                else if (npc.attackPlayer)
                 {
                     context.player.DamagePlayer(npc.attackDamage, context);
                 }
@@ -855,7 +930,8 @@ void LivingWorld::UpdateNpc(NpcActor& npc, float dt, GameplayContext& context)
         if (npc.attackTime >= windup + .4f)
         {
             npc.attackTime = -1;
-            npc.cooldown = npc.monsterForm == 1 ? .45f : .8f;
+            npc.cooldown = npc.job != NpcJob::Wraith ? (npc.rangedCombat ? 1.f : .55f)
+                           : npc.monsterForm == 1 ? .45f : .8f;
         }
         return;
     }
@@ -934,10 +1010,13 @@ void LivingWorld::UpdateNpc(NpcActor& npc, float dt, GameplayContext& context)
     if (playerAlive && attacksPlayer && npc.health > npc.maximumHealth * .3f)
     {
         auto target = context.player.Position();
-        if (Length(Minus(target, origin)) < 650)
+        if (Length(Minus(target, origin)) < (npc.huntingGround ? 1800.f : 650.f))
         {
-            MoveTo(npc, Minus(target, origin), dt, context);
-            if (npc.cooldown <= 0 && Length(Minus(npc.Position(), target)) < 37
+            if (!npc.rangedCombat || Length(Minus(npc.Position(), target)) > 210)
+            {
+                MoveTo(npc, Minus(target, origin), dt, context);
+            }
+            if (npc.cooldown <= 0 && Length(Minus(npc.Position(), target)) < (npc.rangedCombat ? 230.f : 37.f)
                 && Navigation::Sight(npc.Position(), target, context.walkable))
             {
                 if (npc.job == NpcJob::Wraith)
@@ -952,10 +1031,8 @@ void LivingWorld::UpdateNpc(NpcActor& npc, float dt, GameplayContext& context)
                 }
                 else
                 {
-                    context.player.DamagePlayer(npc.fieldBoss              ? 18.f
-                                                : npc.job == NpcJob::Guard ? 12.f
-                                                                           : 7.f,
-                                                context);
+                    BeginMonsterAttack(npc, NoActor, true,
+                                       npc.job == NpcJob::Guard ? 12.f : 7.f, target);
                 }
                 npc.cooldown = npc.fieldBoss ? 1.4f : 1.f;
                 if (context.state == RunState::Lost)
@@ -1025,8 +1102,12 @@ void LivingWorld::UpdateNpc(NpcActor& npc, float dt, GameplayContext& context)
         }
         if (auto* enemy = context.scene.Get<NpcActor>(npc.aggressor))
         {
-            if (Alive(*enemy) && Length(Minus(enemy->Position(), npc.Position())) < 48
-                && npc.cooldown <= 0)
+            float distance = Length(Minus(enemy->Position(), npc.Position()));
+            if (Alive(*enemy) && distance < 320)
+            {
+                MoveTo(npc, Minus(enemy->Position(), origin), dt, context);
+            }
+            if (Alive(*enemy) && distance < 48 && npc.cooldown <= 0)
             {
                 BeginMonsterAttack(
                     npc, enemy->Id(), false, npc.fieldBoss ? 18.f : 7.f, enemy->Position());
@@ -1040,8 +1121,13 @@ void LivingWorld::UpdateNpc(NpcActor& npc, float dt, GameplayContext& context)
         bool stealing = npc.action == NpcAction::Raid && npc.target != npc.aggressor;
         if (Alive(*target) && (!stealing || (npc.cooldown <= 0 && target->gold > 0)))
         {
-            MoveTo(npc, Minus(target->Position(), origin), dt, context);
-            if (npc.cooldown <= 0 && Length(Minus(npc.Position(), target->Position())) < 40
+            float reach = npc.rangedCombat && !stealing ? 230.f : 40.f;
+            if (Length(Minus(npc.Position(), target->Position())) > reach * .9f
+                || !Navigation::Sight(npc.Position(), target->Position(), context.walkable))
+            {
+                MoveTo(npc, Minus(target->Position(), origin), dt, context);
+            }
+            if (npc.cooldown <= 0 && Length(Minus(npc.Position(), target->Position())) < reach
                 && Navigation::Sight(npc.Position(), target->Position(), context.walkable))
             {
                 if (stealing)
@@ -1050,7 +1136,9 @@ void LivingWorld::UpdateNpc(NpcActor& npc, float dt, GameplayContext& context)
                 }
                 else
                 {
-                    Damage(*target, npc.job == NpcJob::Guard ? 22.f : 14.f + npc.growth, &npc, context);
+                    BeginMonsterAttack(npc, target->Id(), false,
+                                       npc.job == NpcJob::Guard ? 22.f : 14.f + npc.growth,
+                                       target->Position());
                     npc.cooldown = .9f;
                 }
             }

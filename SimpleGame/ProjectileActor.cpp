@@ -8,7 +8,7 @@
 void ProjectileActor::Update(float dt, ActorUpdateContext& services)
 {
     auto& context = dynamic_cast<GameplayContext&>(services);
-    if (context.state == RunState::Lost || context.state == RunState::Won)
+    if ((context.state == RunState::Lost || context.state == RunState::Won) && sourceNpc == NoActor)
     {
         Destroy();
         return;
@@ -33,6 +33,30 @@ void ProjectileActor::Update(float dt, ActorUpdateContext& services)
         {
             Destroy();
             return;
+        }
+        if (sourceNpc != NoActor)
+        {
+            auto* shooter = Scene().Get<NpcActor>(sourceNpc);
+            auto* target = Scene().Get<NpcActor>(npcTarget);
+            if (!shooter || !context.society || (!targetsPlayer && (!target || target->health <= 0)))
+            {
+                Destroy();
+                return;
+            }
+            if (targetsPlayer && Length(Minus(position, context.player.Position())) < 16)
+            {
+                context.player.DamagePlayer(damage, context);
+                Destroy();
+                return;
+            }
+            if (!targetsPlayer && target && Scene().Active(target->Id())
+                && Length(Minus(position, target->Position())) < 17)
+            {
+                context.society->Damage(*target, damage, shooter, context);
+                Destroy();
+                return;
+            }
+            continue;
         }
         for (auto* npc : citizens)
         {

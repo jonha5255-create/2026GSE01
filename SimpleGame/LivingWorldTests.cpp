@@ -17,6 +17,71 @@ bool LivingWorld::SelfTest()
         return true;
     };
     {
+        LevelOne residents;
+        residents.society.Initialize(residents.Graph(), 2026);
+        auto& sim = residents.society;
+        auto home = sim.PresentVillagers(residents.Graph(), 0);
+        auto next = sim.PresentVillagers(residents.Graph(), 1);
+        bool localOnly = home.size() == 30 && next.size() == 30
+                         && sim.PresentVillagers(residents.Graph(), -1).empty();
+        for (auto* npc : home) localOnly &= npc->job != NpcJob::Wraith;
+        auto* destination = sim.Village(residents.Graph(), 1);
+        auto* visitor = home.front();
+        auto old = visitor->Position(), goal = destination->Position();
+        visitor->local.x += goal.x - old.x;
+        visitor->local.y += goal.y - old.y;
+        check(localOnly && sim.PresentVillagers(residents.Graph(), 0).size() == 29
+                  && sim.PresentVillagers(residents.Graph(), 1).size() == 31,
+              "village roster uses physical presence and excludes monsters and other settlements");
+    }
+    {
+        LevelOne arrows;
+        arrows.society.enabled = true;
+        arrows.Player().enabled = false;
+        auto context = arrows.Context(clear);
+        auto& archer = arrows.Graph().Spawn<NpcActor>(NoActor, "원거리 사냥꾼", NpcJob::Hunter);
+        archer.rangedCombat = true;
+        auto& prey = arrows.Graph().Spawn<NpcActor>(NoActor, "투사체 표적", NpcJob::Wraith);
+        prey.local = {180, 0};
+        prey.health = 10;
+        prey.gold = 15;
+        prey.goods = 2;
+        int playerGold = arrows.society.gold;
+        int npcGold = archer.gold;
+        arrows.society.BeginMonsterAttack(archer, prey.Id(), false, 14, prey.Position());
+        arrows.society.UpdateNpc(archer, .29f, context);
+        auto shots = arrows.Graph().Query<ProjectileActor>();
+        check(prey.health == 10 && shots.size() == 1,
+              "ranged NPC attack releases a real projectile after its windup instead of instant damage");
+        if (!shots.empty()) shots.front()->Update(.5f, context);
+        check(prey.health == 0 && archer.victories == 1 && archer.gold == npcGold + 15
+                  && archer.goods == 2 && arrows.society.gold == playerGold,
+              "NPC projectile kill rewards the shooter without giving player quest credit or loot");
+        prey.health = 100;
+        prey.recovery = 0;
+        auto blocked = arrows.Context([](float x, float, float) { return x < 80 || x > 100; });
+        auto& shot = arrows.Graph().Spawn<ProjectileActor>(NoActor, FarmPoint{390, 0}, 250.f, 14.f);
+        shot.sourceNpc = archer.Id();
+        shot.npcTarget = prey.Id();
+        shot.Update(.5f, blocked);
+        check(prey.health == 100 && archer.victories == 1,
+              "NPC projectiles hit world geometry before reaching targets behind walls");
+    }
+    {
+        LevelOne travel;
+        travel.society.Initialize(travel.Graph(), 2026);
+        auto context = travel.Context(clear);
+        auto* source = travel.society.Village(travel.Graph(), 0);
+        auto* target = travel.society.Village(travel.Graph(), 1);
+        auto* courier = travel.Graph().Get<NpcActor>(source->homes[11]);
+        courier->local = {};
+        travel.society.BeginTravel(*courier, *target, false, context);
+        float time = courier->locomotionTime;
+        for (int frame = 0; frame < 10; ++frame) courier->Update(.05f, context);
+        check(courier->locomotionTime > time && courier->moveBlend > .8f,
+              "110-unit courier movement drives a continuous locomotion clock instead of sliding idle");
+    }
+    {
         LevelOne test(2026);
         auto& society = test.society;
         society.Initialize(test.Graph(), 2026);
@@ -156,7 +221,7 @@ bool LivingWorld::SelfTest()
     sim.Initialize(level.Graph(), 2026);
     auto context = level.Context(clear);
     auto citizens = level.Graph().Query<NpcActor>();
-    check(citizens.size() == 213 && level.Graph().Query<TownSiteActor>().size() == 43
+    check(citizens.size() == 227 && level.Graph().Query<TownSiteActor>().size() == 43
               && level.Graph().Query<TownActor>().size() == 7,
           "living world spawns bounded citizens and town facilities as actors");
     {
@@ -200,7 +265,7 @@ bool LivingWorld::SelfTest()
         check(quests.QuestStep() == 11 && guardian && guardian->storyGuardian,
               "relay signal and station interactions spawn one quest guardian");
         quests.Interact(tutorialContext);
-        check(tutorial.Graph().Query<NpcActor>().size() == 214 && !quests.story.echoRecovered,
+        check(tutorial.Graph().Query<NpcActor>().size() == 228 && !quests.story.echoRecovered,
               "station cannot duplicate guardians or bypass combat");
         if (guardian)
         {
@@ -443,7 +508,7 @@ bool LivingWorld::SelfTest()
                  && npc->gold >= 0 && npc->goods >= 0;
     }
     check(insight && valid, "continuous NPC updates grow insight and preserve valid resources");
-    check(ecosystem.Graph().Query<NpcActor>().size() == 213 && living.events.size() <= 5,
+    check(ecosystem.Graph().Query<NpcActor>().size() == 227 && living.events.size() <= 5,
           "simulation keeps population and UI event history bounded");
     return ok;
 }

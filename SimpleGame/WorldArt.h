@@ -64,6 +64,7 @@ namespace Art
             std::map<std::string, SkinFrame> frames;
             std::map<std::string, std::vector<PrototypeRenderer::ModelVertex>> geometry;
             std::vector<std::array<float, 16>> bindBones;
+            std::vector<float> npcUpperBody;
             Vec3 low{1e9f, 1e9f, 1e9f}, high{-1e9f, -1e9f, -1e9f};
             Vec3 effectAnchor;
             Vec3 effectAnchorLocal;
@@ -72,6 +73,7 @@ namespace Art
         };
 
         Source& File(const std::string& path);
+        Source::SkinFrame& PoseFrame(Source& source, const std::string& name, float seconds);
         void Animated(PrototypeRenderer& r,
                       Point origin,
                       float scale,
