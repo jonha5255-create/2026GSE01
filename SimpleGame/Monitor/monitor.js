@@ -105,6 +105,7 @@
       heading.append(node("h3", village.name), node("span", village.active ? "운영 중" : "비활성", "badge"));
       const dl = node("dl");
       for (const [label, value] of [
+        ["마을 방어", village.monsterAlarm ? (village.gateSealed ? "접근 경보 · 성문 봉쇄" : "접근 경보 · 경비 지원 필요") : "평상시 경계"],
         ["인간 주민 / 활동 중", `${village.counts.npcs} / ${village.counts.npcsAlive}`],
         ["몬스터 / 생존", `${village.counts.monsters} / ${village.counts.monstersAlive}`],
         ["주민 자산", `${format(village.totalGold)}전`], ["주민 평균 체력", `${format(village.averageHealthPercent)}%`],
@@ -131,7 +132,7 @@
     for (const event of rows) {
       const row = node("tr");
       cell(row, `#${event.id} / ${format(event.simulationSeconds)}초`);
-      const kinds = {murder: "살인 · 발생 확인", rumor: "소문 · 미검증", letter_sent: "편지 발송", letter_delivered: "편지 전달", migration_depart: "이사 출발", migration_arrive: "전입 완료"};
+      const kinds = {monster_alarm: "몬스터 접근 경보", monster_alarm_clear: "경계 해제", murder: "살인 · 발생 확인", rumor: "소문 · 미검증", letter_sent: "편지 발송", letter_delivered: "편지 전달", migration_depart: "이사 출발", migration_arrive: "전입 완료"};
       cell(row, kinds[event.type] ?? event.type);
       cell(row, villageName(event.villageId));
       cell(row, `${event.actorName} → ${event.victimName}${event.witnessName ? ` / 목격: ${event.witnessName}` : " / 목격자 없음"}`);

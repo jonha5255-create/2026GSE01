@@ -17,6 +17,148 @@ bool LivingWorld::SelfTest()
         return true;
     };
     {
+        LevelOne defense;
+        auto& sim = defense.society;
+        sim.enabled = true;
+        auto& village = defense.Graph().Spawn<TownActor>(NoActor, "방어 검증 마을");
+        village.index = 0;
+        auto& other = defense.Graph().Spawn<TownActor>(NoActor, "먼 마을");
+        other.local = {5760, 0};
+        other.index = 1;
+        auto& guard = defense.Graph().Spawn<NpcActor>(village.Id(), "성문 경비", NpcJob::Guard);
+        guard.local = guard.home = {1210, 0};
+        auto& resident = defense.Graph().Spawn<NpcActor>(village.Id(), "목격 주민", NpcJob::Merchant);
+        resident.local = resident.home = {1100, 0};
+        auto& monster = defense.Graph().Spawn<NpcActor>(NoActor, "성문 접근 몬스터", NpcJob::Wraith);
+        monster.local = monster.home = {1250, 0};
+        defense.Player().SetPosition({1140, 0});
+        auto services = defense.Context(clear);
+        sim.UpdateVillageDefense(.1f, services);
+        check(village.alarmRemaining > 0 && village.gateSealed && other.alarmRemaining == 0
+                  && !sim.incidents.empty() && sim.incidents.front().type == "monster_alarm",
+              "witness raises a local monster alarm and living guards seal only their own village");
+        auto incidentCount = sim.incidents.size();
+        sim.UpdateVillageDefense(.3f, services);
+        check(sim.incidents.size() == incidentCount,
+              "continuous monster sightings refresh the alarm without flooding incident reports");
+        check(sim.MonsterEntryBlocked({1250, 0}, {1100, 0}, defense.Graph())
+                  && sim.MonsterEntryBlocked({1250, 0}, {-800, 0}, defense.Graph())
+                  && !sim.MonsterEntryBlocked({1100, 0}, {1250, 0}, defense.Graph()),
+              "sealed gate blocks monster entry including long-frame crossings while allowing exit");
+        sim.UpdateNpc(resident, .1f, services);
+        check(resident.action == NpcAction::Evacuate && resident.local.x < 1100,
+              "civilian witnesses evacuate toward the safe village crossroad");
+        sim.UpdateNpc(guard, .1f, services);
+        check(guard.action == NpcAction::Defend && guard.attackVictim == monster.Id()
+                  && monster.health == 100,
+              "guard intercepts an approaching monster with a real attack windup");
+        sim.UpdateNpc(guard, .4f, services);
+        check(monster.health == 78, "defending guard damages the monster at animation impact");
+        sim.UpdateNpc(monster, .1f, services);
+        check(!monster.monsterTargetsPlayer && monster.target == guard.Id(),
+              "monster drops protected village player and fights an exposed defending guard");
+        monster.attackTime = -1;
+        monster.SetPosition({1200, 0});
+        defense.Player().SetPosition({1180, 0});
+        float hp = defense.Player().health;
+        sim.BeginMonsterAttack(monster, NoActor, true, 7, defense.Player().Position());
+        sim.UpdateNpc(monster, .4f, services);
+        check(defense.Player().health == hp,
+              "gate protection rechecks attacks already winding up when player enters village");
+        monster.health = 0;
+        sim.UpdateVillageDefense(5.1f, services);
+        sim.UpdateNpc(resident, .1f, services);
+        sim.UpdateNpc(guard, .1f, services);
+        check(village.alarmRemaining == 0 && !village.gateSealed
+                  && sim.incidents.front().type == "monster_alarm_clear"
+                  && resident.action != NpcAction::Evacuate,
+              "alarm clears after threats disappear and civilians resume their normal activities");
+        monster.health = 100;
+        monster.SetPosition({1250, 0});
+        guard.local = resident.local = {1100, 0};
+        auto wall = defense.Context([](float x, float, float) { return x < 1200 || x > 1220; });
+        sim.UpdateVillageDefense(.3f, wall);
+        check(village.alarmRemaining == 0,
+              "unseen monsters behind solid walls do not produce remote witness alarms");
+        guard.health = 0;
+        sim.UpdateVillageDefense(.3f, services);
+        check(village.alarmRemaining > 0 && !village.gateSealed,
+              "civilian alarm cannot magically seal gates when every guard is defeated");
+    }
+    {
+        LevelOne encounter;
+        auto& sim = encounter.society;
+        auto& monster = encounter.Graph().Spawn<NpcActor>(NoActor, "시야 검증 몬스터", NpcJob::Wraith);
+        monster.local = monster.home = {600, 100};
+        monster.wilderness = true;
+        auto services = encounter.Context(clear);
+        encounter.Player().enabled = false;
+        sim.UpdateNpc(monster, .1f, services);
+        check(monster.action == NpcAction::Wander && Length(Minus(monster.local, monster.home)) > 0,
+              "unprovoked monsters wander independently of civilian utility actions");
+        auto& human = encounter.Graph().Spawn<NpcActor>(NoActor, "발견 대상 주민", NpcJob::Merchant);
+        human.local = {750, 100};
+        monster.monsterScan = 0;
+        monster.SetPosition({621, 100});
+        float before = monster.local.x;
+        sim.UpdateNpc(monster, .1f, services);
+        check(monster.action == NpcAction::Discover && monster.target == human.Id()
+                  && monster.local.x > before && monster.local.x > 622,
+              "monster sees an unprovoking NPC and chases across a streamed chunk boundary");
+        // Move onto melee range; a low-health monster still fights rather than resting.
+        human.local = {monster.local.x + 25, monster.local.y};
+        monster.health = 10;
+        monster.monsterScan = 0;
+        sim.UpdateNpc(monster, .1f, services);
+        check(monster.action == NpcAction::Attack && monster.attackTime == 0 && human.health == 100,
+              "low-health monster enters attack with an animated windup instead of civilian rest");
+        sim.UpdateNpc(monster, .4f, services);
+        check(human.health == 93, "discovered NPC takes damage at the monster attack impact");
+        sim.UpdateNpc(monster, .4f, services);
+        human.health = 0;
+        encounter.Player().enabled = true;
+        encounter.Player().SetPosition({monster.local.x + 100, monster.local.y});
+        monster.monsterScan = 0;
+        sim.UpdateNpc(monster, .1f, services);
+        check(monster.monsterTargetsPlayer && monster.action == NpcAction::Discover,
+              "monster drops defeated NPC and independently acquires a visible player");
+        auto wall = encounter.Context([](float x, float, float) { return x < 660 || x > 680; });
+        encounter.Player().SetPosition({750, 100});
+        monster.SetPosition({620, 100});
+        monster.home = monster.local;
+        monster.monsterMemory = 0;
+        monster.monsterScan = 0;
+        sim.UpdateNpc(monster, .1f, wall);
+        check(monster.action == NpcAction::Wander && !monster.monsterTargetsPlayer,
+              "walls block monster acquisition even when a player is inside sight radius");
+        monster.monsterScan = 0;
+        sim.UpdateNpc(monster, .1f, services);
+        check(monster.action == NpcAction::Discover && monster.monsterTargetsPlayer,
+              "monster discovers player when line of sight opens");
+        monster.monsterScan = 0;
+        sim.UpdateNpc(monster, .5f, wall);
+        check(monster.action == NpcAction::Discover && monster.monsterMemory > 0,
+              "monster briefly searches its last seen location after vision is blocked");
+        sim.UpdateNpc(monster, 3.1f, wall);
+        check(monster.action == NpcAction::Wander && !monster.monsterTargetsPlayer,
+              "monster returns to wandering after losing sight for three seconds");
+        monster.monsterScan = 0;
+        sim.UpdateNpc(monster, .1f, services);
+        encounter.Player().SetPosition({2000, 100});
+        monster.monsterScan = 0;
+        sim.UpdateNpc(monster, .1f, services);
+        check(monster.action == NpcAction::Wander && monster.monsterMemory == 0,
+              "monster gives up a player beyond its home leash and returns to wandering");
+        encounter.Player().SetPosition({800, 100});
+        monster.monsterScan = 0;
+        sim.UpdateNpc(monster, .1f, services);
+        encounter.Player().enabled = false;
+        monster.monsterScan = 0;
+        sim.UpdateNpc(monster, .1f, services);
+        check(monster.action == NpcAction::Wander && !monster.monsterTargetsPlayer,
+              "disabled player cannot remain a monster combat target");
+    }
+    {
         LevelOne residents;
         residents.society.Initialize(residents.Graph(), 2026);
         auto& sim = residents.society;

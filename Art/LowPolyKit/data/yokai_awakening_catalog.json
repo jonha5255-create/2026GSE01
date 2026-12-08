@@ -1,0 +1,136 @@
+{
+  "version": 1,
+  "skills": [
+    {
+      "index": 0,
+      "id": "Muk",
+      "name": "월식참",
+      "skill": "MoonEclipse",
+      "color": "blue",
+      "frames": 73,
+      "release_frame": 34,
+      "fps": 30,
+      "file": "awakening/Muk_Awakening.glb",
+      "clip": "Muk_Awakening_MoonEclipse",
+      "max_reach_error_m": 1.9343386892245462e-09,
+      "additive_part_files": [
+        "awakening/SM_AW_00_Muk_P04_R.glb"
+      ],
+      "effect_glb": "awakening/Muk_Awakening_MoonEclipse_VFX.glb",
+      "effect_atlas": "awakening/Muk_Awakening_MoonEclipse_atlas.png",
+      "events": [
+        {
+          "frame": 34,
+          "event": "awakening_release"
+        }
+      ]
+    },
+    {
+      "index": 1,
+      "id": "SoulRifle",
+      "name": "혼령 관통포",
+      "skill": "SoulRailCannon",
+      "color": "gold",
+      "frames": 79,
+      "release_frame": 40,
+      "fps": 30,
+      "file": "awakening/SoulRifle_Awakening.glb",
+      "clip": "SoulRifle_Awakening_SoulRailCannon",
+      "max_reach_error_m": 1.9343386892245462e-09,
+      "additive_part_files": [
+        "awakening/SM_AW_01_SoulRifle_P04_R.glb"
+      ],
+      "effect_glb": "awakening/SoulRifle_Awakening_SoulRailCannon_VFX.glb",
+      "effect_atlas": "awakening/SoulRifle_Awakening_SoulRailCannon_atlas.png",
+      "events": [
+        {
+          "frame": 40,
+          "event": "awakening_release"
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "id": "Claw",
+      "name": "야수의 밤",
+      "skill": "NightHunter",
+      "color": "violet",
+      "frames": 67,
+      "release_frame": 30,
+      "fps": 30,
+      "file": "awakening/Claw_Awakening.glb",
+      "clip": "Claw_Awakening_NightHunter",
+      "max_reach_error_m": 1.9343386892245462e-09,
+      "additive_part_files": [
+        "awakening/SM_AW_02_Claw_P04_R.glb",
+        "awakening/SM_AW_02_Claw_P04_L.glb"
+      ],
+      "effect_glb": "awakening/Claw_Awakening_NightHunter_VFX.glb",
+      "effect_atlas": "awakening/Claw_Awakening_NightHunter_atlas.png",
+      "events": [
+        {
+          "frame": 30,
+          "event": "awakening_release"
+        },
+        {
+          "frame": 34,
+          "event": "second_rake"
+        },
+        {
+          "frame": 38,
+          "event": "third_rake"
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "id": "Soryeong",
+      "name": "망령 종착역",
+      "skill": "PhantomTerminus",
+      "color": "gold",
+      "frames": 79,
+      "release_frame": 38,
+      "fps": 30,
+      "file": "awakening/Soryeong_Awakening.glb",
+      "clip": "Soryeong_Awakening_PhantomTerminus",
+      "max_reach_error_m": 1.9343386892245462e-09,
+      "additive_part_files": [
+        "awakening/SM_AW_03_Soryeong_P04_R.glb",
+        "awakening/SM_AW_03_Soryeong_P04_L.glb"
+      ],
+      "effect_glb": "awakening/Soryeong_Awakening_PhantomTerminus_VFX.glb",
+      "effect_atlas": "awakening/Soryeong_Awakening_PhantomTerminus_atlas.png",
+      "events": [
+        {
+          "frame": 38,
+          "event": "awakening_release"
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "id": "Mes",
+      "name": "운명 절단",
+      "skill": "FateSever",
+      "color": "jade",
+      "frames": 73,
+      "release_frame": 36,
+      "fps": 30,
+      "file": "awakening/Mes_Awakening.glb",
+      "clip": "Mes_Awakening_FateSever",
+      "max_reach_error_m": 1.9343386892245462e-09,
+      "additive_part_files": [
+        "awakening/SM_AW_04_Mes_P04_R.glb",
+        "awakening/SM_AW_04_Mes_P04_L.glb"
+      ],
+      "effect_glb": "awakening/Mes_Awakening_FateSever_VFX.glb",
+      "effect_atlas": "awakening/Mes_Awakening_FateSever_atlas.png",
+      "events": [
+        {
+          "frame": 36,
+          "event": "awakening_release"
+        }
+      ]
+    }
+  ]
+}

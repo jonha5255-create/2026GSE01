@@ -837,6 +837,20 @@ void PrototypeWorld::LivingHud(PrototypeRenderer& r)
             r.Text(w * .5f - 140, h - 183, "[E] 조사 / 대화 — 퀘스트 진행", gold, .78f);
         }
     }
+    for (auto* village : level_.Graph().Query<TownActor>())
+    {
+        if (village->alarmRemaining > 0 && Length(village->Position()) < 2100)
+        {
+            r.Rect(w * .5f - 210, 110, 420, 62, panel);
+            r.Text(w * .5f - 196, 120, village->Name() + " / 몬스터 접근 경보",
+                   Color(255, 130, 105), .78f);
+            r.Text(w * .5f - 196, 148,
+                   village->gateSealed ? "경비가 성문을 봉쇄했습니다. 주민은 마을 안으로!"
+                                       : "경비 지원이 필요합니다. 안전한 곳으로 대피하세요!",
+                   white, .56f);
+            break;
+        }
+    }
     if (sim.panel)
     {
         auto rows = NpcPanelResidents();

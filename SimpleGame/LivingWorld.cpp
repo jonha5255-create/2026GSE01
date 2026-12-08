@@ -28,6 +28,29 @@ namespace
         return npc.health > 0 && npc.recovery <= 0;
     }
 
+    // Three 640-unit chunks, relative to the town's central road intersection.
+    // Include the monster collision radius outside the physical wall.
+    constexpr float DefenseMin = -730.f, DefenseMax = 1190.f;
+
+    bool WithinWalls(FarmPoint local, float margin = 0)
+    {
+        return local.x > DefenseMin - margin && local.x < DefenseMax + margin
+               && local.y > DefenseMin - margin && local.y < DefenseMax + margin;
+    }
+
+    FarmPoint DefensePost(FarmPoint threat)
+    {
+        const float distances[] = {std::abs(threat.x - DefenseMin), std::abs(threat.x - DefenseMax),
+                                   std::abs(threat.y - DefenseMin), std::abs(threat.y - DefenseMax)};
+        int side = int(std::min_element(std::begin(distances), std::end(distances)) - distances);
+        float along = side < 2 ? threat.y : threat.x;
+        along = std::clamp(std::round(along / 640.f) * 640.f, -640.f, 640.f);
+        return side == 0 ? FarmPoint{DefenseMin - 25, along}
+               : side == 1 ? FarmPoint{DefenseMax + 25, along}
+               : side == 2 ? FarmPoint{along, DefenseMin - 25}
+                           : FarmPoint{along, DefenseMax + 25};
+    }
+
     // Small bounded BFS in town-local space. Paths survive camera origin rebasing.
     std::vector<FarmPoint> Path(FarmPoint start,
                                 FarmPoint goal,
@@ -96,6 +119,10 @@ namespace
 
 NpcActor::NpcActor(std::string name, NpcJob role) : Actor(std::move(name)), job(role)
 {
+    if (role == NpcJob::Wraith)
+    {
+        action = NpcAction::Wander;
+    }
     appearancePreset = role == NpcJob::Raider     ? 3
                        : role == NpcJob::Merchant ? 5
                        : role == NpcJob::Seeker   ? 7
@@ -155,7 +182,7 @@ const char* LivingWorld::JobName(NpcJob job)
 
 const char* LivingWorld::ActionName(NpcAction action)
 {
-    static const char* names[] = {"휴식", "사냥", "약탈", "거래", "명상", "순찰", "회복 중"};
+    static const char* names[] = {"휴식", "사냥", "약탈", "거래", "명상", "순찰", "회복 중", "배회", "발견 / 추적", "공격", "성문 방어", "위험 대피"};
     return names[int(action)];
 }
 
@@ -313,6 +340,9 @@ void LivingWorld::Initialize(SceneGraph& graph, uint32_t seed)
         }
         if (npc.job == NpcJob::Wraith)
         {
+            // The original prototype's three tutorial mobs lived inside the town.
+            // Keep their rewards and quest identity, but spawn them on exterior roads.
+            npc.local = npc.home = {1590.f, float(i - 12) * 640.f};
             npc.monsterForm = (i - 11) % 3;
             const int art[] = {0, 4, 3};
             npc.artCreature = art[i - 11];
@@ -624,20 +654,32 @@ void LivingWorld::MoveTo(NpcActor& npc, FarmPoint goal, float dt, GameplayContex
         }
     }
     FarmPoint delta = Minus(next, position);
-    float speed = npc.action == NpcAction::Rest ? 82.f
+    float speed = npc.action == NpcAction::Defend ? 110.f
+                  : npc.action == NpcAction::Evacuate ? 95.f
+                  : npc.action == NpcAction::Rest ? 82.f
                   : npc.bossRegion == 1         ? 88.f
-                  : npc.job == NpcJob::Wraith   ? 40.f
+                  : npc.job == NpcJob::Wraith   ? (npc.action == NpcAction::Discover
+                                                     ? (npc.monsterForm == 1 ? 105.f
+                                                        : npc.monsterForm == 2 ? 52.f : 75.f)
+                                                     : 32.f)
                                                 : 65.f;
     float step = std::min(Length(delta), speed * dt);
     auto direction = Unit(delta);
     auto candidate = Add(npc.Position(), {direction.x * step, direction.y * step});
-    if (npc.wilderness)
+    if (npc.wilderness && npc.job != NpcJob::Wraith)
     {
         auto local = Minus(candidate, origin);
         if (local.x < 18 || local.y < 18 || local.x > 622 || local.y > 622)
         {
             return;
         }
+    }
+    if (npc.job == NpcJob::Wraith && !npc.storyGuardian && npc.bossRegion < 0
+        && MonsterEntryBlocked(npc.Position(), candidate, context.scene))
+    {
+        npc.path.clear();
+        npc.sightTimer = 0;
+        return;
     }
     if (Navigation::Sight(npc.Position(), candidate, context.walkable, 11))
     {
@@ -747,6 +789,9 @@ void LivingWorld::Defeat(NpcActor& victim, NpcActor* attacker, GameplayContext& 
     victim.path.clear();
     victim.target = victim.aggressor = NoActor;
     victim.playerHostile = false;
+    victim.monsterTargetsPlayer = false;
+    victim.monsterMemory = 0;
+    victim.monsterScan = 0;
     victim.offender = false;
     if (attacker)
     {
@@ -856,6 +901,16 @@ void LivingWorld::Damage(NpcActor& victim,
         victim.playerHostile = true;
         notoriety = std::min(100, notoriety + 5);
     }
+    if (victim.job == NpcJob::Wraith && !victim.storyGuardian && victim.bossRegion < 0)
+    {
+        auto* parent = context.scene.Get(victim.Parent());
+        auto origin = parent ? parent->Position() : FarmPoint{};
+        victim.target = attacker ? attacker->Id() : NoActor;
+        victim.monsterTargetsPlayer = !attacker;
+        victim.monsterLastSeen = Minus(attacker ? attacker->Position() : context.player.Position(), origin);
+        victim.monsterMemory = 3;
+        victim.monsterScan = 0;
+    }
     victim.decision = 0;
     context.Effect(victim.Position(), "-" + std::to_string(int(amount)), .4f);
     if (victim.health <= 0)
@@ -867,12 +922,319 @@ void LivingWorld::Damage(NpcActor& victim,
 void LivingWorld::BeginMonsterAttack(
     NpcActor& npc, ActorId target, bool player, float damage, FarmPoint position)
 {
+    if (npc.job == NpcJob::Wraith && !npc.storyGuardian && npc.bossRegion < 0)
+    {
+        npc.action = NpcAction::Attack;
+        Note(npc.Name() + ": 공격; target=" + (player ? std::string("player") : std::to_string(target)),
+             "monster_state");
+    }
     npc.attackTime = 0;
     npc.attackHit = false;
     npc.attackPlayer = player;
     npc.attackVictim = target;
     npc.attackDamage = damage;
     npc.attackDirection = Unit(Minus(position, npc.Position()));
+}
+
+bool LivingWorld::ProtectedByVillage(FarmPoint point, const SceneGraph& graph) const
+{
+    for (auto* village : graph.Query<TownActor>())
+    {
+        if (village->gateSealed && WithinWalls(Minus(point, village->Position())))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool LivingWorld::MonsterEntryBlocked(FarmPoint from, FarmPoint to, const SceneGraph& graph) const
+{
+    // Sample the segment as well as its end to prevent crossing on long frames.
+    int steps = std::max(1, int(std::ceil(Length(Minus(to, from)) / 8.f)));
+    for (auto* village : graph.Query<TownActor>())
+    {
+        if (!village->gateSealed || WithinWalls(Minus(from, village->Position())))
+        {
+            continue;
+        }
+        for (int i = 1; i <= steps; ++i)
+        {
+            auto point = Add(from, Times(Minus(to, from), float(i) / steps));
+            if (WithinWalls(Minus(point, village->Position())))
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+void LivingWorld::UpdateVillageDefense(float dt, GameplayContext& context)
+{
+    villageDefenseScan_ -= dt;
+    bool scan = villageDefenseScan_ <= 0;
+    if (scan)
+    {
+        villageDefenseScan_ = .25f;
+    }
+    auto people = context.scene.Query<NpcActor>();
+    for (auto* village : context.scene.Query<TownActor>())
+    {
+        bool wasAlarm = village->alarmRemaining > 0;
+        village->alarmRemaining = std::max(0.f, village->alarmRemaining - dt);
+        bool guardsAlive = false;
+        for (auto* npc : people)
+        {
+            guardsAlive |= npc->Parent() == village->Id() && npc->job == NpcJob::Guard
+                           && Alive(*npc) && !npc->migrating;
+        }
+        if (scan)
+        {
+            NpcActor* threat = nullptr;
+            NpcActor* witness = nullptr;
+            float best = 100000;
+            for (auto* monster : people)
+            {
+                if (monster->job != NpcJob::Wraith || !Alive(*monster) || monster->storyGuardian
+                    || monster->bossRegion >= 0
+                    || !WithinWalls(Minus(monster->Position(), village->Position()), 300))
+                {
+                    continue;
+                }
+                for (auto* resident : people)
+                {
+                    float distance = Length(Minus(monster->Position(), resident->Position()));
+                    if (resident->Parent() == village->Id() && resident->job != NpcJob::Wraith
+                        && Alive(*resident) && distance < 650 && distance < best
+                        && Navigation::Sight(resident->Position(), monster->Position(), context.walkable, 4))
+                    {
+                        best = distance;
+                        threat = monster;
+                        witness = resident;
+                    }
+                }
+            }
+            if (threat)
+            {
+                village->alarmRemaining = 5;
+                village->monsterThreat = threat->Id();
+                village->defenseGate = DefensePost(Minus(threat->Position(), village->Position()));
+                if (!wasAlarm)
+                {
+                    WorldIncident alarm;
+                    alarm.type = "monster_alarm";
+                    alarm.actor = alarm.witness = witness->Id();
+                    alarm.actorName = alarm.witnessName = witness->Name();
+                    alarm.victim = threat->Id();
+                    alarm.victimName = threat->Name();
+                    alarm.village = village->Id();
+                    alarm.text = village->Name() + ": " + witness->Name()
+                                 + " — 몬스터 접근! 주민은 안으로, 경비는 성문을 지켜 주세요!";
+                    RecordIncident(std::move(alarm));
+                    context.Effect(witness->Position(), "몬스터다! 성문을 지켜 주세요!", 3);
+                }
+            }
+        }
+        village->gateSealed = guardsAlive && village->alarmRemaining > 0;
+        if (wasAlarm && village->alarmRemaining == 0)
+        {
+            village->monsterThreat = NoActor;
+            WorldIncident clear;
+            clear.type = "monster_alarm_clear";
+            clear.village = village->Id();
+            clear.text = village->Name() + ": 위험이 사라졌습니다. 성문 경계를 해제합니다.";
+            RecordIncident(std::move(clear));
+        }
+    }
+}
+
+bool LivingWorld::UpdateDefender(NpcActor& npc, float dt, GameplayContext& context)
+{
+    auto* village = context.scene.Get<TownActor>(npc.Parent());
+    if (!village || village->alarmRemaining <= 0 || !Alive(npc))
+    {
+        if (npc.action == NpcAction::Defend || npc.action == NpcAction::Evacuate)
+        {
+            npc.target = NoActor;
+            npc.decision = 0;
+        }
+        return false;
+    }
+    if (npc.job != NpcJob::Guard)
+    {
+        if (npc.job == NpcJob::Hunter || npc.courier || npc.migrating || !WithinWalls(npc.local, 120))
+        {
+            return false;
+        }
+        npc.action = NpcAction::Evacuate;
+        npc.target = NoActor;
+        // The central crossroad stays walkable and does not trap residents in houses.
+        MoveTo(npc, {0, float(int(npc.Id() % 5) - 2) * 24}, dt, context);
+        return true;
+    }
+    npc.action = NpcAction::Defend;
+    auto* threat = context.scene.Get<NpcActor>(village->monsterThreat);
+    if (threat && Alive(*threat))
+    {
+        npc.target = threat->Id();
+        float distance = Length(Minus(threat->Position(), npc.Position()));
+        float reach = npc.rangedCombat ? 230.f : 46.f;
+        // Hold the approach instead of following a monster far into the wilderness.
+        if (distance < reach && npc.cooldown <= 0
+            && Navigation::Sight(npc.Position(), threat->Position(), context.walkable, 4))
+        {
+            BeginMonsterAttack(npc, threat->Id(), false, 22.f + npc.growth, threat->Position());
+        }
+        else if (distance > reach * .8f)
+        {
+            auto local = Minus(threat->Position(), village->Position());
+            MoveTo(npc, Length(Minus(local, village->defenseGate)) < 160
+                            ? local : village->defenseGate, dt, context);
+        }
+    }
+    else
+    {
+        npc.target = NoActor;
+        MoveTo(npc, village->defenseGate, dt, context);
+    }
+    return true;
+}
+
+void LivingWorld::UpdateMonster(NpcActor& npc, float dt, GameplayContext& context)
+{
+    auto* parent = context.scene.Get(npc.Parent());
+    auto origin = parent ? parent->Position() : FarmPoint{};
+    for (auto* village : context.scene.Query<TownActor>())
+    {
+        if (village->gateSealed && WithinWalls(Minus(npc.Position(), village->Position())))
+        {
+            npc.target = NoActor;
+            npc.monsterTargetsPlayer = false;
+            npc.monsterMemory = 0;
+            npc.action = NpcAction::Discover;
+            MoveTo(npc, Minus(Add(village->Position(), village->defenseGate), origin), dt, context);
+            return;
+        }
+    }
+    const float sight = npc.fieldBoss ? 450.f : 360.f;
+    const float leash = npc.fieldBoss ? 1000.f : 800.f;
+    auto playerAlive = [&]()
+    {
+        return context.state != RunState::Lost && context.player.enabled;
+    };
+    auto visible = [&](FarmPoint point)
+    {
+        return Length(Minus(point, npc.Position())) <= sight
+               && Length(Minus(Minus(point, origin), npc.home)) <= leash
+               && !ProtectedByVillage(point, context.scene)
+               && Navigation::Sight(npc.Position(), point, context.walkable, 4);
+    };
+    auto setState = [&](NpcAction state)
+    {
+        if (npc.action != state)
+        {
+            npc.action = state;
+            Note(npc.Name() + ": " + ActionName(state) + "; target="
+                     + (npc.monsterTargetsPlayer ? std::string("player") : std::to_string(npc.target)),
+                 "monster_state");
+        }
+    };
+    npc.monsterMemory = std::max(0.f, npc.monsterMemory - dt);
+    npc.monsterScan -= dt;
+    auto* enemy = context.scene.Get<NpcActor>(npc.target);
+    bool valid = npc.monsterTargetsPlayer ? playerAlive()
+                 : enemy && Alive(*enemy) && enemy->job != NpcJob::Wraith
+                       && context.scene.Active(enemy->Id());
+    FarmPoint position = npc.monsterTargetsPlayer ? context.player.Position()
+                         : valid ? enemy->Position() : npc.Position();
+    if (!valid || ProtectedByVillage(position, context.scene)
+        || Length(Minus(Minus(position, origin), npc.home)) > leash)
+    {
+        npc.monsterMemory = 0;
+    }
+    // Keep a living target; reacquire only after it is lost. Geometry blocks vision.
+    if (npc.monsterScan <= 0)
+    {
+        npc.monsterScan = .25f + float(npc.Id() % 5) * .025f;
+        if (valid && visible(position))
+        {
+            npc.monsterLastSeen = Minus(position, origin);
+            npc.monsterMemory = 3;
+        }
+        if (npc.monsterMemory <= 0)
+        {
+            npc.target = NoActor;
+            npc.monsterTargetsPlayer = false;
+            float nearest = sight + 1;
+            auto consider = [&](FarmPoint point, ActorId id, bool player)
+            {
+                float distance = Length(Minus(point, npc.Position()));
+                if (distance < nearest && visible(point))
+                {
+                    nearest = distance;
+                    npc.target = id;
+                    npc.monsterTargetsPlayer = player;
+                    npc.monsterLastSeen = Minus(point, origin);
+                    npc.monsterMemory = 3;
+                }
+            };
+            if (playerAlive())
+            {
+                consider(context.player.Position(), NoActor, true);
+            }
+            for (auto* candidate : context.scene.Query<NpcActor>())
+            {
+                if (candidate->job != NpcJob::Wraith && Alive(*candidate))
+                {
+                    consider(candidate->Position(), candidate->Id(), false);
+                }
+            }
+        }
+    }
+    if (npc.monsterMemory > 0)
+    {
+        setState(NpcAction::Discover);
+        enemy = context.scene.Get<NpcActor>(npc.target);
+        position = npc.monsterTargetsPlayer ? context.player.Position()
+                   : enemy ? enemy->Position() : Add(origin, npc.monsterLastSeen);
+        float reach = npc.fieldBoss ? 55.f : 42.f;
+        if (Length(Minus(position, npc.Position())) < reach && npc.cooldown <= 0
+            && Navigation::Sight(npc.Position(), position, context.walkable, 4))
+        {
+            BeginMonsterAttack(npc, npc.target, npc.monsterTargetsPlayer,
+                               npc.fieldBoss ? 18.f : npc.monsterForm == 2 ? 11.f : 7.f, position);
+        }
+        else if (Length(Minus(position, npc.Position())) >= reach * .85f)
+        {
+            MoveTo(npc, npc.monsterLastSeen, dt, context);
+        }
+        return;
+    }
+    npc.target = NoActor;
+    npc.monsterTargetsPlayer = false;
+    npc.aggressor = NoActor;
+    setState(NpcAction::Wander);
+    npc.wanderTimer -= dt;
+    // Every monster wanders around its own spawn, including persistent hunting-ground mobs.
+    if (npc.wanderTimer <= 0 || Length(Minus(npc.local, npc.wanderGoal)) < 12)
+    {
+        npc.wanderTimer = 3 + float(Random() % 4);
+        npc.wanderGoal = npc.home;
+        for (int attempt = 0; attempt < 12; ++attempt)
+        {
+            float angle = float(Random() % 6283) * .001f;
+            float radius = 50 + float(Random() % (npc.fieldBoss ? 280 : 200));
+            FarmPoint goal = Add(npc.home, {std::cos(angle) * radius, std::sin(angle) * radius});
+            auto world = Add(origin, goal);
+            if (context.walkable(world.x, world.y, 16))
+            {
+                npc.wanderGoal = goal;
+                break;
+            }
+        }
+    }
+    MoveTo(npc, npc.wanderGoal, dt, context);
 }
 
 void LivingWorld::UpdateNpc(NpcActor& npc, float dt, GameplayContext& context)
@@ -902,8 +1264,13 @@ void LivingWorld::UpdateNpc(NpcActor& npc, float dt, GameplayContext& context)
                                : victim         ? victim->Position()
                                                 : npc.Position();
             bool valid = npc.attackPlayer
-                             ? context.state != RunState::Lost
+                             ? context.state != RunState::Lost && context.player.enabled
                              : victim && Alive(*victim) && context.scene.Active(victim->Id());
+            if (npc.job == NpcJob::Wraith && !npc.storyGuardian && npc.bossRegion < 0
+                && ProtectedByVillage(target, context.scene))
+            {
+                valid = false;
+            }
             if (valid && Length(Minus(target, npc.Position())) < (npc.rangedCombat ? 240.f : npc.fieldBoss ? 62.f : 50.f)
                 && Navigation::Sight(npc.Position(), target, context.walkable))
             {
@@ -994,6 +1361,18 @@ void LivingWorld::UpdateNpc(NpcActor& npc, float dt, GameplayContext& context)
         }
         return;
     }
+    if (npc.job == NpcJob::Wraith)
+    {
+        if (Alive(npc))
+        {
+            UpdateMonster(npc, dt, context);
+        }
+        return;
+    }
+    if (UpdateDefender(npc, dt, context))
+    {
+        return;
+    }
     npc.decision -= dt;
     if (npc.decision <= 0)
     {
@@ -1003,10 +1382,7 @@ void LivingWorld::UpdateNpc(NpcActor& npc, float dt, GameplayContext& context)
     auto* parent = context.scene.Get(npc.Parent());
     auto origin = parent ? parent->Position() : FarmPoint{};
     bool playerAlive = context.state != RunState::Lost && context.player.enabled;
-    bool attacksPlayer = npc.playerHostile || (npc.job == NpcJob::Guard && notoriety > 0)
-                         || (npc.job == NpcJob::Wraith
-                             && Length(Minus(npc.Position(), context.player.Position()))
-                                    < (npc.fieldBoss ? 190.f : 115.f));
+    bool attacksPlayer = npc.playerHostile || (npc.job == NpcJob::Guard && notoriety > 0);
     if (playerAlive && attacksPlayer && npc.health > npc.maximumHealth * .3f)
     {
         auto target = context.player.Position();
@@ -1019,21 +1395,8 @@ void LivingWorld::UpdateNpc(NpcActor& npc, float dt, GameplayContext& context)
             if (npc.cooldown <= 0 && Length(Minus(npc.Position(), target)) < (npc.rangedCombat ? 230.f : 37.f)
                 && Navigation::Sight(npc.Position(), target, context.walkable))
             {
-                if (npc.job == NpcJob::Wraith)
-                {
-                    BeginMonsterAttack(npc,
-                                       NoActor,
-                                       true,
-                                       npc.fieldBoss          ? 18.f
-                                       : npc.monsterForm == 2 ? 11.f
-                                                              : 7.f,
-                                       target);
-                }
-                else
-                {
-                    BeginMonsterAttack(npc, NoActor, true,
-                                       npc.job == NpcJob::Guard ? 12.f : 7.f, target);
-                }
+                BeginMonsterAttack(npc, NoActor, true,
+                                   npc.job == NpcJob::Guard ? 12.f : 7.f, target);
                 npc.cooldown = npc.fieldBoss ? 1.4f : 1.f;
                 if (context.state == RunState::Lost)
                 {
@@ -1075,44 +1438,6 @@ void LivingWorld::UpdateNpc(NpcActor& npc, float dt, GameplayContext& context)
             && Navigation::Sight(npc.Position(), playerPosition, context.walkable))
         {
             stealGold(gold, "윤서진", playerPosition);
-        }
-        return;
-    }
-    if (npc.job == NpcJob::Wraith)
-    {
-        npc.action = NpcAction::Patrol;
-        if (npc.wilderness)
-        {
-            npc.wanderTimer -= dt;
-            if (npc.wanderTimer <= 0 || Length(Minus(npc.local, npc.wanderGoal)) < 12)
-            {
-                npc.wanderTimer = 5 + float(Random() % 6);
-                npc.wanderGoal = npc.local;
-                for (int attempt = 0; attempt < 12; ++attempt)
-                {
-                    FarmPoint goal{36.f + float(Random() % 560), 36.f + float(Random() % 560)};
-                    if (context.walkable(origin.x + goal.x, origin.y + goal.y, 16))
-                    {
-                        npc.wanderGoal = goal;
-                        break;
-                    }
-                }
-            }
-            MoveTo(npc, npc.wanderGoal, dt, context);
-        }
-        if (auto* enemy = context.scene.Get<NpcActor>(npc.aggressor))
-        {
-            float distance = Length(Minus(enemy->Position(), npc.Position()));
-            if (Alive(*enemy) && distance < 320)
-            {
-                MoveTo(npc, Minus(enemy->Position(), origin), dt, context);
-            }
-            if (Alive(*enemy) && distance < 48 && npc.cooldown <= 0)
-            {
-                BeginMonsterAttack(
-                    npc, enemy->Id(), false, npc.fieldBoss ? 18.f : 7.f, enemy->Position());
-                npc.cooldown = 1;
-            }
         }
         return;
     }
@@ -1173,6 +1498,15 @@ void LivingWorld::UpdateNpc(NpcActor& npc, float dt, GameplayContext& context)
                           ? FarmPoint{0, 420}
                           : FarmPoint{0, std::sin(float(npc.Id()) + clock * .03f) * 650};
     }
+    if (npc.job == NpcJob::Guard && npc.action == NpcAction::Patrol)
+    {
+        int post = int(npc.Id() % 12);
+        float along = float(post % 3 - 1) * 640;
+        destination = post / 3 == 0 ? FarmPoint{DefenseMin - 25, along}
+                      : post / 3 == 1 ? FarmPoint{DefenseMax + 25, along}
+                      : post / 3 == 2 ? FarmPoint{along, DefenseMin - 25}
+                                     : FarmPoint{along, DefenseMax + 25};
+    }
     MoveTo(npc, destination, dt, context);
     if (Length(Minus(npc.local, destination)) < 40)
     {
@@ -1216,6 +1550,7 @@ void LivingWorld::Tick(float dt, GameplayContext& context)
             age += dt;
         }
     }
+    UpdateVillageDefense(dt, context);
     UpdateSettlements(dt, context);
     std::vector<WorldIncident> reports;
     for (auto& incident : incidents)

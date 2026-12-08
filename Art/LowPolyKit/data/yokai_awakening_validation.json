@@ -1,0 +1,115 @@
+{
+  "files": [
+    {
+      "file": "awakening/Muk_Awakening.glb",
+      "meshes": 10,
+      "clips": [
+        "Muk_Awakening_MoonEclipse"
+      ]
+    },
+    {
+      "file": "awakening/Muk_Awakening_MoonEclipse_VFX.glb",
+      "meshes": 75,
+      "clips": [
+        "Muk_Awakening_MoonEclipse"
+      ]
+    },
+    {
+      "file": "awakening/SM_AW_00_Muk_P04_R.glb",
+      "meshes": 1,
+      "clips": []
+    },
+    {
+      "file": "awakening/SoulRifle_Awakening.glb",
+      "meshes": 10,
+      "clips": [
+        "SoulRifle_Awakening_SoulRailCannon"
+      ]
+    },
+    {
+      "file": "awakening/SoulRifle_Awakening_SoulRailCannon_VFX.glb",
+      "meshes": 71,
+      "clips": [
+        "SoulRifle_Awakening_SoulRailCannon"
+      ]
+    },
+    {
+      "file": "awakening/SM_AW_01_SoulRifle_P04_R.glb",
+      "meshes": 1,
+      "clips": []
+    },
+    {
+      "file": "awakening/Claw_Awakening.glb",
+      "meshes": 15,
+      "clips": [
+        "Claw_Awakening_NightHunter"
+      ]
+    },
+    {
+      "file": "awakening/Claw_Awakening_NightHunter_VFX.glb",
+      "meshes": 75,
+      "clips": [
+        "Claw_Awakening_NightHunter"
+      ]
+    },
+    {
+      "file": "awakening/SM_AW_02_Claw_P04_R.glb",
+      "meshes": 1,
+      "clips": []
+    },
+    {
+      "file": "awakening/SM_AW_02_Claw_P04_L.glb",
+      "meshes": 1,
+      "clips": []
+    },
+    {
+      "file": "awakening/Soryeong_Awakening.glb",
+      "meshes": 15,
+      "clips": [
+        "Soryeong_Awakening_PhantomTerminus"
+      ]
+    },
+    {
+      "file": "awakening/Soryeong_Awakening_PhantomTerminus_VFX.glb",
+      "meshes": 86,
+      "clips": [
+        "Soryeong_Awakening_PhantomTerminus"
+      ]
+    },
+    {
+      "file": "awakening/SM_AW_03_Soryeong_P04_R.glb",
+      "meshes": 1,
+      "clips": []
+    },
+    {
+      "file": "awakening/SM_AW_03_Soryeong_P04_L.glb",
+      "meshes": 1,
+      "clips": []
+    },
+    {
+      "file": "awakening/Mes_Awakening.glb",
+      "meshes": 15,
+      "clips": [
+        "Mes_Awakening_FateSever"
+      ]
+    },
+    {
+      "file": "awakening/Mes_Awakening_FateSever_VFX.glb",
+      "meshes": 94,
+      "clips": [
+        "Mes_Awakening_FateSever"
+      ]
+    },
+    {
+      "file": "awakening/SM_AW_04_Mes_P04_R.glb",
+      "meshes": 1,
+      "clips": []
+    },
+    {
+      "file": "awakening/SM_AW_04_Mes_P04_L.glb",
+      "meshes": 1,
+      "clips": []
+    }
+  ],
+  "issues": []
+}

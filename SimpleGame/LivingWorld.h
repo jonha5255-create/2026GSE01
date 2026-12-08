@@ -28,7 +28,12 @@ enum class NpcAction
     Trade,
     Meditate,
     Patrol,
-    Recover
+    Recover,
+    Wander,
+    Discover,
+    Attack,
+    Defend,
+    Evacuate
 };
 enum class TownSite
 {
@@ -114,6 +119,10 @@ class TownActor : public Actor
     std::array<ActorId, 36> homes{};
     std::array<TownNews, 7> news{};
     float dispatchTimer = 10, migrationTimer = 30;
+    float alarmRemaining = 0;
+    ActorId monsterThreat = NoActor;
+    FarmPoint defenseGate{};
+    bool gateSealed = false;
 };
 
 class TownSiteActor : public Actor
@@ -199,6 +208,9 @@ class NpcActor : public Actor
     size_t travelStep = 0;
     FarmPoint wanderGoal;
     float wanderTimer = 0;
+    float monsterScan = 0, monsterMemory = 0;
+    bool monsterTargetsPlayer = false;
+    FarmPoint monsterLastSeen{}; // Parent-local so camera origin rebasing preserves it.
     FarmPoint home, destination;
     std::vector<FarmPoint> path;
     size_t pathIndex = 0;
@@ -298,10 +310,16 @@ class LivingWorld
     void AdvanceStory(TownSite site);
     void InteractArena(const TownSiteActor& gate, GameplayContext& context);
     void UpdateArenaBoss(NpcActor& boss, float dt, GameplayContext& context);
+    void UpdateMonster(NpcActor& monster, float dt, GameplayContext& context);
+    void UpdateVillageDefense(float dt, GameplayContext& context);
+    bool UpdateDefender(NpcActor& npc, float dt, GameplayContext& context);
+    bool MonsterEntryBlocked(FarmPoint from, FarmPoint to, const SceneGraph& graph) const;
+    bool ProtectedByVillage(FarmPoint point, const SceneGraph& graph) const;
     void CompleteArenaDevice(NpcActor& boss, unsigned index);
     unsigned arenaTurn_ = 0;
     float arenaChase_ = 0;
     uint32_t Random();
     uint32_t random_ = 1;
     float summaryTimer_ = 0, strikeCooldown_ = 0;
+    float villageDefenseScan_ = 0;
 };

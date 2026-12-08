@@ -1136,6 +1136,17 @@ void PrototypeWorld::MouseAttack(int x, int y, int width, int height)
     float uiScale = std::min(1.f, zoom_);
     float ux = x / uiScale, uy = y / uiScale;
     float w = width / uiScale, h = height / uiScale;
+    if (level_.society.enabled && !overworld_ && ux >= w * .5f - 210 && ux <= w * .5f + 210
+        && uy >= 110 && uy <= 172)
+    {
+        for (auto* village : level_.Graph().Query<TownActor>())
+        {
+            if (village->alarmRemaining > 0 && Length(village->Position()) < 2100)
+            {
+                return;
+            }
+        }
+    }
     if (level_.society.enabled && !overworld_ && level_.society.panel)
     {
         auto rows = NpcPanelResidents();
@@ -2890,6 +2901,40 @@ bool PrototypeWorld::SelfTest()
                       "F1 command reopens completed tutorial");
     }
     {
+        PrototypeWorld defense(2026);
+        auto& sim = defense.level_.society;
+        NpcActor* guard = nullptr;
+        NpcActor* civilian = nullptr;
+        for (auto* npc : defense.level_.Graph().Query<NpcActor>())
+        {
+            npc->enabled = false;
+            if (npc->Parent() != sim.town) continue;
+            if (!guard && npc->job == NpcJob::Guard) guard = npc;
+            if (!civilian && npc->job == NpcJob::Merchant) civilian = npc;
+        }
+        bool alarm = false, held = true, intercepted = false, defeated = false;
+        if (guard && civilian)
+        {
+            guard->enabled = civilian->enabled = true;
+            guard->local = {1150, 0};
+            civilian->local = {1100, 0};
+            defense.level_.Player().enabled = false;
+            auto& monster = defense.level_.Graph().Spawn<NpcActor>(sim.town, "성문 방어 실전 검증", NpcJob::Wraith);
+            monster.local = monster.home = {1250, 0};
+            for (int frame = 0; frame < 800 && monster.health > 0; ++frame)
+            {
+                defense.Update(.05f);
+                auto* village = defense.level_.Graph().Get<TownActor>(sim.town);
+                alarm |= village->gateSealed;
+                held &= monster.local.x >= 1190;
+                intercepted |= guard->local.x >= 1190;
+            }
+            defeated = monster.health == 0 && guard->victories > 0 && civilian->health == 100;
+        }
+        ok &= require(alarm && held && intercepted && defeated,
+                      "village guard crosses the real gate to intercept and defeat a monster while civilians stay safe");
+    }
+    {
         PrototypeWorld hunt(2026);
         NpcActor* hunter = nullptr;
         NpcActor* prey = nullptr;
@@ -3148,11 +3193,10 @@ bool PrototypeWorld::SelfTest()
                 continue;
             }
             moved += Length(Minus(npc->local, starts[npc->Id()])) > 5 ? 1 : 0;
-            bounded &= npc->local.x >= 18 && npc->local.y >= 18 && npc->local.x <= 622
-                       && npc->local.y <= 622;
+            bounded &= Length(Minus(npc->local, npc->home)) <= (npc->fieldBoss ? 1000.f : 800.f);
         }
         ok &= require(moved > 10 && bounded,
-                      "wild monsters wander while remaining inside their wilderness chunk");
+                      "wild monsters wander or chase visible NPCs while staying within their spawn leash");
         auto services = world.level_.Context(
             [&](float x, float y, float radius)
             {
@@ -3405,14 +3449,16 @@ bool PrototypeWorld::SelfTest()
     ok &= require(pathsClear, "NPC paths never enter generated building collision");
     ok &= require(life.hunts > 0 && life.trades > 0 && life.raids > 0,
                   "real procedural town supports autonomous hunting trade and raids");
-    int insightBefore = 0;
+    NpcActor* offscreenRecorder = nullptr;
     for (auto* npc : settlement.level_.Graph().Query<NpcActor>())
     {
-        if (npc->Parent() == settlement.level_.society.town)
+        if (npc->Parent() == settlement.level_.society.town && npc->job == NpcJob::Recorder)
         {
-            insightBefore += npc->insight;
+            offscreenRecorder = npc;
+            break;
         }
     }
+    float clockBefore = offscreenRecorder ? offscreenRecorder->animationClock : 0;
     for (int step = 0; step < 100; ++step)
     {
         settlement.Move(24, 0);
@@ -3421,15 +3467,9 @@ bool PrototypeWorld::SelfTest()
     {
         settlement.Update(.05f);
     }
-    int insightAfter = 0;
-    for (auto* npc : settlement.level_.Graph().Query<NpcActor>())
-    {
-        if (npc->Parent() == settlement.level_.society.town)
-        {
-            insightAfter += npc->insight;
-        }
-    }
-    ok &= require(insightAfter > insightBefore
+    // A monster alarm now legitimately interrupts meditation. Check the actual
+    // resident update clock rather than assuming every interval grants insight.
+    ok &= require(offscreenRecorder && offscreenRecorder->animationClock >= clockBefore + 15.9f
                       && Length(settlement.level_.society.Center(settlement.level_.Graph())) > 2300
                       && settlement.chunks_.count({0, 0}) == 0,
                   "offscreen town continues simulation after streaming out of view");

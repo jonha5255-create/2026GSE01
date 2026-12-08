@@ -239,6 +239,8 @@ std::string WorldMonitor::Snapshot(const LevelOne& level,
             << ",\"artCreature\":" << npc->artCreature
             << ",\"attacking\":" << Boolean(npc->attackTime >= 0)
             << ",\"targetId\":" << Quote(std::to_string(npc->target))
+            << ",\"targetsPlayer\":" << Boolean(npc->monsterTargetsPlayer)
+            << ",\"targetMemorySeconds\":" << Number(npc->monsterMemory)
             << ",\"position\":" << Position(npc->Position())
             << ",\"weights\":{\"survival\":" << Number(npc->survivalWeight)
             << ",\"wealth\":" << Number(npc->wealthWeight)
@@ -308,7 +310,12 @@ std::string WorldMonitor::Snapshot(const LevelOne& level,
         villageRows.push_back(
             "{\"id\":" + Quote(std::to_string(town->Id())) + ",\"name\":" + Quote(town->Name())
             + ",\"active\":" + Boolean(graph.Active(town->Id())) + ",\"position\":"
-            + Position(town->Position()) + ",\"counts\":" + stats.Counts() + ",\"totalGold\":"
+            + Position(town->Position()) + ",\"monsterAlarm\":" + Boolean(town->alarmRemaining > 0)
+            + ",\"gateSealed\":" + Boolean(town->gateSealed)
+            + ",\"monsterThreatId\":" + Quote(std::to_string(town->monsterThreat))
+            + ",\"alarmRemaining\":" + Number(town->alarmRemaining) + ",\"defenseGate\":"
+            + Position({town->Position().x + town->defenseGate.x, town->Position().y + town->defenseGate.y})
+            + ",\"counts\":" + stats.Counts() + ",\"totalGold\":"
             + std::to_string(stats.gold) + ",\"totalGoods\":" + std::to_string(stats.goods)
             + ",\"totalInsight\":" + std::to_string(stats.insight) + ",\"averageHealthPercent\":"
             + Number(stats.npcs ? stats.healthPercent / stats.npcs : 0)
@@ -591,7 +598,12 @@ bool WorldMonitor::SelfTest()
     auto& npc = level.Graph().Spawn<NpcActor>(nested.Id(), "인용\"과 줄바꿈\n", NpcJob::Merchant);
     npc.gold = 37;
     npc.enabled = false;
+    secondTown.alarmRemaining = 5;
+    secondTown.gateSealed = true;
+    secondTown.monsterThreat = 123;
     auto snapshot = Snapshot(level, Location{}, 25, 2026);
+    check(snapshot.find("\"monsterAlarm\":true,\"gateSealed\":true,\"monsterThreatId\":\"123\"") != std::string::npos,
+          "monitor exposes local monster alarms and guard-controlled gate closure");
     check(snapshot.find("\"name\":\"두 번째 마을\"") != std::string::npos
               && snapshot.find("\"totalGold\":37") != std::string::npos
               && snapshot.find("\"npcsInactive\":1") != std::string::npos,
